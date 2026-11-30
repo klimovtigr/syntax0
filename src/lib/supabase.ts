@@ -1,4 +1,4 @@
-const SUPABASE_URL = 'https://iezhxgqbfsgkcphnqxel.supabase.co';
+const SUPABASE_URL = 'https://supabase.co';
 const SUPABASE_KEY = 'sb_publishable_PuYCqjk--W0PIVGSY86uug_t0mwqWiF';
 
 export function generateSlug(): string {
@@ -33,7 +33,7 @@ export async function publishApp(
   }
 }
 
-export async function getPublishedApp(slug: string): Promise<string | null> {
+export async function fetchApp(slug: string): Promise<string | null> {
   const res = await fetch(
     `${SUPABASE_URL}/rest/v1/syntax0_apps?slug=eq.${encodeURIComponent(slug)}&select=html_code`,
     {
@@ -48,3 +48,5 @@ export async function getPublishedApp(slug: string): Promise<string | null> {
   const rows = await res.json();
   return Array.isArray(rows) && rows[0]?.html_code ? rows[0].html_code : null;
 }
+
+export const getPublishedApp = fetchApp;
