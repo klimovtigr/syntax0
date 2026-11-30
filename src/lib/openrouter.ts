@@ -1,4 +1,4 @@
-const GENERATE_ENDPOINT = '/api/edge-generate';
+const GENERATE_ENDPOINT = '/.netlify/functions/generate';
 
 const SYSTEM_PROMPT = `Ты — продвинутый AI-генератор production-ready Telegram Mini Apps.
 Генерируй глубокие, полностью функциональные приложения с чистой архитектурой, реальным управлением состоянием, и нулём заглушек-плейсхолдеров.
@@ -40,7 +40,7 @@ export async function generateHtml(opts: GenerateOptions): Promise<string> {
     });
   }
 
-  const data = await callApi(messages, 0.7, 6000);
+  const data = await callApi(messages, 0.7, 4500);
   const first = Array.isArray(data?.choices) ? data.choices.at(0) : null;
   const content: string = first?.message?.content ?? '';
   if (!content) throw new Error('Пустой ответ от модели');
@@ -48,7 +48,7 @@ export async function generateHtml(opts: GenerateOptions): Promise<string> {
 }
 
 export async function enhancePrompt(brief: string): Promise<string> {
-  const messages: Array<{ role: string; content: string }> = [
+  const messages = [
     {
       role: 'system',
       content: `Ты — технический писатель для Telegram Mini App разработчиков.
@@ -59,7 +59,7 @@ export async function enhancePrompt(brief: string): Promise<string> {
     { role: 'user', content: brief },
   ];
 
-  const data = await callApi(messages, 0.4, 1200);
+  const data = await callApi(messages, 0.4, 1000);
   const first = Array.isArray(data?.choices) ? data.choices.at(0) : null;
   const content: string = first?.message?.content ?? '';
   return content.trim() || brief;
