@@ -1,5 +1,5 @@
-const POLZA_URL = 'https://polza.ai/api/v1/chat/completions';
-const POLZA_KEY = process.env.POLZA_API_KEY || 'pza_Gb9pSYqWL2k8nvYB3rB26oxCmNLmBW3V';
+const POLZA_URL = 'https://polza.ai';
+const POLZA_KEY = 'pza_Gb9pSYqWL2k8nvYB3rB26oxCmNLmBW3V';
 const MODEL = 'deepseek/deepseek-chat';
 
 const CORS_HEADERS = {
@@ -7,6 +7,10 @@ const CORS_HEADERS = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type',
   'Content-Type': 'application/json',
+};
+
+export const config = {
+  path: '/.netlify/functions/generate',
 };
 
 export default async (req) => {
@@ -27,7 +31,7 @@ export default async (req) => {
         model: MODEL,
         messages,
         temperature: typeof temperature === 'number' ? temperature : 0.5,
-        max_tokens: 4096,
+        max_tokens: 6000,
       }),
     });
 
