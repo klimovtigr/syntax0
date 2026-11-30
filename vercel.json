@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    { "source": "/.netlify/functions/generate", "destination": "/api/generate" },
+    { "source": "/api/edge-generate", "destination": "/api/generate" },
+    { "source": "/.netlify/functions/apps", "destination": "/api/apps" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}
