@@ -9,17 +9,13 @@ const CORS_HEADERS = {
   'Content-Type': 'application/json',
 };
 
-export const config = {
-  path: '/.netlify/functions/generate',
-};
-
 export default async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: CORS_HEADERS });
   }
 
   try {
-    const { messages, temperature } = await req.json();
+    const { messages, temperature, max_tokens } = await req.json();
 
     const resp = await fetch(POLZA_URL, {
       method: 'POST',
@@ -30,8 +26,8 @@ export default async (req) => {
       body: JSON.stringify({
         model: MODEL,
         messages,
-        temperature: typeof temperature === 'number' ? temperature : 0.5,
-        max_tokens: 6000,
+        temperature: typeof temperature === 'number' ? temperature : 0.6,
+        max_tokens: typeof max_tokens === 'number' ? max_tokens : 4500,
       }),
     });
 
@@ -39,7 +35,7 @@ export default async (req) => {
 
     if (!resp.ok) {
       return new Response(
-        JSON.stringify({ error: data?.error?.message || `Polza.ai error ${resp.status}` }),
+        JSON.stringify({ error: data?.error?.message || `Polza.ai ${resp.status}` }),
         { status: resp.status, headers: CORS_HEADERS },
       );
     }
