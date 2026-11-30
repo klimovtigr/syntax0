@@ -8,7 +8,7 @@ export async function publishApp(
   htmlCode: string,
   authorUsername: string
 ): Promise<void> {
-  const res = await fetch('/.netlify/functions/apps', {
+  const res = await fetch('/api/apps', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -26,7 +26,7 @@ export async function publishApp(
 }
 
 export async function fetchApp(slug: string): Promise<string | null> {
-  const res = await fetch(`/.netlify/functions/apps?slug=${encodeURIComponent(slug)}`);
+  const res = await fetch(`/api/apps?slug=${encodeURIComponent(slug)}`);
   if (!res.ok) return null;
   const data = await res.json().catch(() => ({}));
   return data?.html || null;
