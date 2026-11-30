@@ -5,11 +5,9 @@
 [functions]
   directory = "netlify/functions"
 
-[[redirects]]
-  from = "/.netlify/functions/generate"
-  to = "/api/edge-generate"
-  status = 200
-  force = true
+[[edge_functions]]
+  path = "/api/edge-generate"
+  function = "generate"
 
 [[redirects]]
   from = "/*"
