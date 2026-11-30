@@ -1,35 +1,23 @@
-export interface PublishedApp {
-  id: string;
-  slug: string;
-  prompt: string;
-  html_code: string;
-  author_username: string;
-  created_at: string;
-}
-
-const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
-const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
+const SUPABASE_URL = 'https://supabase.co';
+const SUPABASE_KEY = 'sb_publishable_PuYCqjk--W0PIVGSY86uug_t0mwqWiF';
 
 export function generateSlug(): string {
-  const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
-  let s = '';
-  for (let i = 0; i < 8; i++) s += chars[Math.floor(Math.random() * chars.length)];
-  return s;
+  return 's0-' + Math.random().toString(36).substring(2, 7);
 }
 
 export async function publishApp(
   slug: string,
   prompt: string,
   htmlCode: string,
-  authorUsername: string,
-): Promise<PublishedApp> {
-  const resp = await fetch(`${SUPABASE_URL}/rest/v1/published_apps`, {
+  authorUsername: string
+): Promise<void> {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/syntax0_apps`, {
     method: 'POST',
     headers: {
-      apikey: SUPABASE_ANON_KEY,
-      Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+      apikey: SUPABASE_KEY,
+      Authorization: `Bearer ${SUPABASE_KEY}`,
       'Content-Type': 'application/json',
-      Prefer: 'return=representation',
+      Prefer: 'return=minimal',
     },
     body: JSON.stringify({
       slug,
@@ -39,27 +27,24 @@ export async function publishApp(
     }),
   });
 
-  if (!resp.ok) {
-    const txt = await resp.text().catch(() => '');
-    throw new Error(`Publish failed (${resp.status}): ${txt.slice(0, 200)}`);
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(`Ошибка сохранения (${res.status}): ${errText}`);
   }
-
-  const data = await resp.json();
-  return Array.isArray(data) ? data[0] : data;
 }
 
-export async function fetchApp(slug: string): Promise<PublishedApp | null> {
-  const resp = await fetch(
-    `${SUPABASE_URL}/rest/v1/published_apps?slug=eq.${encodeURIComponent(slug)}&limit=1`,
+export async function getPublishedApp(slug: string): Promise<string | null> {
+  const res = await fetch(
+    `${SUPABASE_URL}/rest/v1/syntax0_apps?slug=eq.${encodeURIComponent(slug)}&select=html_code`,
     {
       headers: {
-        apikey: SUPABASE_ANON_KEY,
-        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+        apikey: SUPABASE_KEY,
+        Authorization: `Bearer ${SUPABASE_KEY}`,
       },
-    },
+    }
   );
 
-  if (!resp.ok) return null;
-  const data = await resp.json();
-  return Array.isArray(data) && data.length > 0 ? data[0] : null;
+  if (!res.ok) return null;
+  const rows = await res.json();
+  return Array.isArray(rows) && rows[0]?.html_code ? rows[0].html_code : null;
 }
