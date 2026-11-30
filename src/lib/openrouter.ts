@@ -1,6 +1,4 @@
 const GENERATE_ENDPOINT = '/api/edge-generate';
-const PRIMARY_MODEL = 'deepseek/deepseek-v3.2';
-const FALLBACK_MODEL = 'deepseek/deepseek-chat';
 
 const SYSTEM_PROMPT = `Ты — продвинутый AI-генератор production-ready Telegram Mini Apps.
 Генерируй глубокие, полностью функциональные приложения с чистой архитектурой, реальным управлением состоянием, и нулём заглушек-плейсхолдеров.
@@ -42,8 +40,9 @@ export async function generateHtml(opts: GenerateOptions): Promise<string> {
     });
   }
 
-  const data = await callApi(messages, 0.7, 16000);
-  const content: string = data?.choices?.[0]?.message?.content ?? '';
+  const data = await callApi(messages, 0.7, 6000);
+  const first = Array.isArray(data?.choices) ? data.choices.at(0) : null;
+  const content: string = first?.message?.content ?? '';
   if (!content) throw new Error('Пустой ответ от модели');
   return extractHtml(content);
 }
@@ -61,7 +60,8 @@ export async function enhancePrompt(brief: string): Promise<string> {
   ];
 
   const data = await callApi(messages, 0.4, 1200);
-  const content: string = data?.choices?.[0]?.message?.content ?? '';
+  const first = Array.isArray(data?.choices) ? data.choices.at(0) : null;
+  const content: string = first?.message?.content ?? '';
   return content.trim() || brief;
 }
 
@@ -88,8 +88,14 @@ async function callApi(
 
 function extractHtml(content: string): string {
   let html = content.trim();
-  const fence = html.match(/```(?:html)?\s*\n?([\s\(\S\)]*?)```/);
-  if (fence) html = fence[1].trim();
+  const fenceStart = html.indexOf('```');
+  if (fenceStart !== -1) {
+    const firstNewline = html.indexOf('\n', fenceStart);
+    const fenceEnd = html.lastIndexOf('```');
+    if (firstNewline !== -1 && fenceEnd > firstNewline) {
+      html = html.slice(firstNewline + 1, fenceEnd).trim();
+    }
+  }
   const doctypeIdx = html.toLowerCase().indexOf('<!doctype html');
   if (doctypeIdx > 0) html = html.slice(doctypeIdx);
   return html;
