@@ -13,14 +13,14 @@ export function PublishedAppView({ slug }: { slug: string }) {
     let cancelled = false;
     (async () => {
       try {
-        const app = await fetchApp(slug);
+        const htmlCode = await fetchApp(slug);
         if (cancelled) return;
-        if (!app) {
+        if (!htmlCode) {
           setError('Приложение не найдено');
           setLoading(false);
           return;
         }
-        setHtml(app.html_code);
+        setHtml(htmlCode);
         setLoading(false);
       } catch (e) {
         if (cancelled) return;
