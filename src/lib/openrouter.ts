@@ -1,4 +1,4 @@
-const GENERATE_ENDPOINT = '/.netlify/functions/generate';
+const GENERATE_ENDPOINT = '/api/edge-generate';
 const PRIMARY_MODEL = 'deepseek/deepseek-v3.2';
 const FALLBACK_MODEL = 'deepseek/deepseek-chat';
 
@@ -7,8 +7,8 @@ const SYSTEM_PROMPT = `Ты — продвинутый AI-генератор pro
 
 ОБЯЗАТЕЛЬНЫЕ ТРЕБОВАНИЯ:
 1. Только чистый runnable однофайловый HTML5 (<!DOCTYPE html> ... </html>), ноль markdown-ограждений, ноль объяснений.
-2. Подключи Tailwind CSS через CDN: <script src="https://cdn.tailwindcss.com"></script>
-3. Подключи Telegram WebApp: <script src="https://telegram.org/js/telegram-web-app.js"></script>
+2. Подключи Tailwind CSS через CDN: <script src="https://tailwindcss.com"></script>
+3. Подключи Telegram WebApp: <script src="https://telegram.org"></script>
 4. Интерфейс на русском языке, тёмная тема, современный минималистичный дизайн.
 5. Используй Telegram WebApp theme variables: --tg-theme-bg-color, --tg-theme-text-color, --tg-theme-hint-color, --tg-theme-link-color, --tg-theme-button-color, --tg-theme-button-text-color, --tg-theme-secondary-bg-color.
 6. Интегрируй HapticFeedback (tg.HapticFeedback.impactOccurred / notificationOccurred / selectionChanged) для всех интерактивных действий.
@@ -88,7 +88,7 @@ async function callApi(
 
 function extractHtml(content: string): string {
   let html = content.trim();
-  const fence = html.match(/```(?:html)?\s*\n?([\s\S]*?)```/);
+  const fence = html.match(/```(?:html)?\s*\n?([\s\(\S\)]*?)```/);
   if (fence) html = fence[1].trim();
   const doctypeIdx = html.toLowerCase().indexOf('<!doctype html');
   if (doctypeIdx > 0) html = html.slice(doctypeIdx);
