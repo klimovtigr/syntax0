@@ -51,7 +51,9 @@ export default async (req) => {
     );
 
     const rows = await res.json();
-    const html = Array.isArray(rows) && rows[0]?.html_code ? rows[0].html_code : null;
+    const firstRow = Array.isArray(rows) ? rows.at(0) : null;
+    const html = firstRow?.html_code || null;
+
     return new Response(JSON.stringify({ html }), { status: 200, headers: CORS_HEADERS });
   } catch (err) {
     return new Response(JSON.stringify({ error: err.message || 'Server error' }), {
