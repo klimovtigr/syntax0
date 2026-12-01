@@ -1,6 +1,6 @@
 const TOKEN = '9009636596:AAEVi6OGFIRMT5RPefYs20VWSn_tVPHbKiM';
 
-module.exports = async function handler(req, res) {
+export default async function handler(req, res) {
   try {
     const tgBase = ['https://telegram.org', 'bot' + TOKEN].join('/');
 
@@ -52,4 +52,4 @@ module.exports = async function handler(req, res) {
   } catch (err) {
     return res.status(200).json({ ok: false, error: String(err && err.message ? err.message : err) });
   }
-};
+}
