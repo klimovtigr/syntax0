@@ -29,23 +29,29 @@ const TG_SHIM = `<script src="https://tailwindcss.com"></script>
 export interface GenerateOptions {
   prompt: string;
   previousHtml?: string;
+  tier?: 'std' | 'pro';
 }
 
 export async function generateHtml(opts: GenerateOptions): Promise<string> {
+  const tierHint =
+    opts.tier === 'pro'
+      ? 'РЕЖИМ PRO (Claude Sonnet): добавь плавные микро-анимации, графики/прогресс-бары, богатую интерактивность, фильтрацию и безупречную детализацию карточек.'
+      : '';
+
   const messages = [
     { role: 'system', content: SYSTEM_PROMPT },
     opts.previousHtml
       ? {
           role: 'user',
-          content: `Текущий HTML:\n\n${opts.previousHtml}\n\nВнеси правки, сохрани все рабочие кнопки и обязательно допиши код до </html>:\n${opts.prompt}`,
+          content: `Текущий HTML:\n\n${opts.previousHtml}\n\nВнеси правки, сохрани все рабочие кнопки и обязательно допиши код до </html>. ${tierHint}\nЗадача: ${opts.prompt}`,
         }
       : {
           role: 'user',
-          content: `Создай рабочее Telegram Mini App в стиле Vercel v0 (контейнер max-w-[430px] по центру, компактный HTML, все модалки скрыты через hidden, полный рабочий JS до </html>) по задаче:\n\n${opts.prompt}`,
+          content: `Создай рабочее Telegram Mini App в стиле Vercel v0 (контейнер max-w-[430px] по центру, компактный HTML, все модалки скрыты через hidden, полный рабочий JS до </html>). ${tierHint}\nЗадача:\n\n${opts.prompt}`,
         },
   ];
 
-  const data = await callApi(messages, 0.5, 16384);
+  const data = await callApi(messages, 0.45, 16384, opts.tier || 'std');
   const first = Array.isArray(data?.choices) ? data.choices.at(0) : null;
   const content: string = first?.message?.content ?? '';
   if (!content.trim()) throw new Error('Модель вернула пустой ответ. Попробуй ещё раз.');
@@ -60,16 +66,21 @@ export async function enhancePrompt(brief: string): Promise<string> {
     },
     { role: 'user', content: brief },
   ];
-  const data = await callApi(messages, 0.5, 800);
+  const data = await callApi(messages, 0.5, 800, 'std');
   const first = Array.isArray(data?.choices) ? data.choices.at(0) : null;
   return (first?.message?.content ?? '').trim() || brief;
 }
 
-async function callApi(messages: Array<{ role: string; content: string }>, temperature: number, maxTokens: number) {
+async function callApi(
+  messages: Array<{ role: string; content: string }>,
+  temperature: number,
+  maxTokens: number,
+  tier: 'std' | 'pro'
+) {
   const resp = await fetch(GENERATE_ENDPOINT, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ messages, temperature, max_tokens: maxTokens }),
+    body: JSON.stringify({ messages, temperature, max_tokens: maxTokens, tier }),
   });
 
   if (!resp.ok) {
