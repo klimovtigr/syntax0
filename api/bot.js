@@ -1,16 +1,17 @@
 const TOKEN = '9009636596:AAEVi6OGFIRMT5RPefYs20VWSn_tVPHbKiM';
 
 export default async function handler(req, res) {
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
   try {
     const tgBase = ['https://telegram.org', 'bot' + TOKEN].join('/');
 
     if (req.method === 'GET') {
       const r = await fetch(tgBase + '/setWebhook?url=https://vercel.app');
-      const text = await r.text();
-      return res.status(200).send(text);
+      const data = await r.json();
+      return res.status(200).json({ step: 'webhook_setup', telegram: data });
     }
 
-    if (req.method !== 'POST') return res.status(200).send('OK');
+    if (req.method !== 'POST') return res.status(200).json({ ok: true });
     const body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
     const message = body.message;
     const callback_query = body.callback_query;
