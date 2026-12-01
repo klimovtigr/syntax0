@@ -1,6 +1,14 @@
 const TOKEN = '9009636596:AAEVi6OGFIRMT5RPefYs20VWSn_tVPHbKiM';
 
 export default async function handler(req, res) {
+  if (req.method === 'GET') {
+    const r = await fetch(
+      `https://telegram.org{TOKEN}/setWebhook?url=https://vercel.app`
+    );
+    const data = await r.json();
+    return res.status(200).json(data);
+  }
+
   if (req.method !== 'POST') return res.status(200).send('OK');
   const { message, callback_query } = req.body || {};
 
@@ -25,7 +33,7 @@ export default async function handler(req, res) {
       parse_mode: 'HTML',
       reply_markup: {
         inline_keyboard: [
-          [{ text: 'Создать проект 🚀', web_app: { url: 'https://syntax0.vercel.app' } }],
+          [{ text: 'Создать проект 🚀', web_app: { url: 'https://vercel.app' } }],
           [{ text: 'Акции и Новости 🔔', url: 'https://t.me' }],
           [{ text: 'Помощь ⚙️', url: 'https://t.me' }],
         ],
