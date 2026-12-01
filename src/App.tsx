@@ -1,93 +1,51 @@
-        {tab === 'preview' && activeVersion && (
-          <div className="flex-1 flex flex-col">
-            <div className="px-4 py-2 bg-zinc-900/80 border-b border-white/10 flex items-center justify-between gap-2">
-              <span className="text-xs text-zinc-400">Версия <strong className="text-white">{activeVersion.label}</strong></span>
-              {publishedUrl ? (
-                <div className="flex items-center gap-1.5 bg-emerald-500/15 border border-emerald-400/30 rounded-xl px-2.5 py-1">
-                  <a href={publishedUrl} target="_blank" rel="noreferrer" className="text-xs text-emerald-300 underline truncate max-w-[160px]">{publishedUrl.replace('https://', '')}</a>
-                  <button onClick={() => copyText(publishedUrl)} className="text-[11px] px-2 py-0.5 rounded bg-emerald-500 text-zinc-950 font-semibold">{copied ? 'Готово' : 'Копия'}</button>
-                </div>
-              ) : (
-                <button onClick={handlePublish} disabled={publishing} className={`px-3 py-1.5 rounded-xl text-xs font-semibold ${isPro ? 'bg-violet-500 text-white' : 'bg-sky-500 text-zinc-950'}`}>
-                  {publishing ? 'Публикация...' : '🚀 Опубликовать'}
-                </button>
-              )}
-            </div>
-            <div className="flex-1 bg-black flex justify-center overflow-auto">
-              <iframe title="Preview" srcDoc={activeVersion.html} sandbox="allow-scripts allow-forms allow-modals allow-same-origin" className="w-full max-w-[430px] min-h-[72vh] border-0 bg-[#09090B]" />
-            </div>
-          </div>
-        )}
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { enhancePrompt, generateHtml } from './lib/openrouter';
 
-        {tab === 'code' && activeVersion && (
-          <div className="flex-1 flex flex-col p-4 space-y-2 overflow-hidden">
-            <div className="flex justify-between">
-              <span className="text-xs text-zinc-400">HTML ({activeVersion.label})</span>
-              <button onClick={() => copyText(activeVersion.html)} className="px-3 py-1 rounded-lg bg-zinc-800 text-xs">{copied ? 'Скопировано ✓' : 'Копировать'}</button>
-            </div>
-            <pre className="flex-1 overflow-auto p-3 rounded-2xl bg-[#121216] border border-white/10 text-[11px] font-mono">{activeVersion.html}</pre>
-          </div>
-        )}
-      </main>
-
-      <div className="sticky bottom-0 z-20 backdrop-blur-xl bg-zinc-950/90 border-t border-white/10 p-3 space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <div className="inline-flex p-1 rounded-xl bg-zinc-900 border border-white/10">
-            <button type="button" onClick={() => setTier('std')} className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all duration-300 ${!isPro ? 'bg-sky-500 text-zinc-950 shadow-sm' : 'text-zinc-400 hover:text-white'}`}>
-              ⚡ Базовая ({profile.std_credits})
-            </button>
-            <button type="button" onClick={() => setTier('pro')} className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all duration-300 ${isPro ? 'bg-violet-500 text-white shadow-sm' : 'text-zinc-400 hover:text-white'}`}>
-              💎 Pro ({profile.pro_credits || 0})
-            </button>
-          </div>
-          <span className="text-[11px] text-zinc-500">{isPro ? 'Claude Sonnet · Максимум' : 'Claude Haiku · Быстрая'}</span>
-        </div>
-
-        <form onSubmit={handleGenerate} className="flex items-end gap-2">
-          <button type="button" onClick={handleEnhance} disabled={!prompt.trim() || enhancing || loading} className={`p-2.5 rounded-xl bg-zinc-900 border border-white/10 disabled:opacity-40 text-xs font-semibold ${isPro ? 'text-violet-400' : 'text-sky-400'}`}>
-            {enhancing ? '...' : '✨ ТЗ'}
-          </button>
-          <textarea rows={1} value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder={versions.length > 0 ? `Доработать ${activeVersion?.label}...` : 'Опиши идею Mini App...'} className="flex-1 resize-none rounded-xl bg-[#121216] border border-white/10 px-3.5 py-2.5 text-sm text-white max-h-32" />
-          <button type="submit" disabled={!prompt.trim() || loading} className={`px-4 py-2.5 rounded-xl disabled:opacity-40 font-semibold text-sm transition-colors duration-300 ${isPro ? 'bg-violet-500 hover:bg-violet-400 text-white' : 'bg-sky-500 hover:bg-sky-400 text-zinc-950'}`}>
-            {loading ? '...' : 'Создать'}
-          </button>
-        </form>
-      </div>
-
-      {showBilling && (
-        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-[#121216] border border-white/10 rounded-3xl p-5 space-y-4">
-            <div className="flex justify-between items-center">
-              <h2 className="font-bold text-base">Баланс: ⚡ {profile.std_credits} · 💎 {profile.pro_credits || 0}</h2>
-              <button onClick={() => { setShowBilling(false); setPromoMsg(''); }} className="text-zinc-400 px-2">✕</button>
-            </div>
-            <form onSubmit={handleRedeemPromo} className="space-y-2">
-              <div className="flex gap-2">
-                <input type="text" value={promoInput} onChange={(e) => setPromoInput(e.target.value)} placeholder="Промокод: SYNTAX0PRO" className="flex-1 px-3 py-2 rounded-xl bg-zinc-950 border border-white/10 text-sm uppercase" />
-                <button type="submit" disabled={promoLoading || !promoInput.trim()} className="px-4 py-2 rounded-xl bg-sky-500 text-zinc-950 font-semibold text-xs">
-                  {promoLoading ? '...' : 'Ввести'}
-                </button>
-              </div>
-              {promoMsg && <div className="text-xs">{promoMsg}</div>}
-            </form>
-            <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/10">
-              <button type="button" onClick={openSupport} className="p-3 rounded-2xl bg-zinc-950 border border-white/10 text-left">
-                <div className="font-bold text-sm">⚡ 15 Базовых</div>
-                <div className="text-xs text-sky-400">290 ₽ / 150 Stars</div>
-              </button>
-              <button type="button" onClick={openSupport} className="p-3 rounded-2xl bg-zinc-950 border border-violet-400/30 text-left">
-                <div className="font-bold text-sm">💎 10 Pro (Sonnet)</div>
-                <div className="text-xs text-violet-400">490 ₽ / 250 Stars</div>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
+interface VersionItem {
+  id: string;
+  label: string;
+  html: string;
+  prompt: string;
+  tier: 'std' | 'pro';
 }
 
-export default App;
+interface ChatMsg {
+  role: 'user' | 'assistant' | 'error';
+  text: string;
+}
+
+interface UserProfile {
+  account_key: string;
+  std_credits: number;
+  pro_credits: number;
+}
+
+export function App() {
+  const [tgUser, setTgUser] = useState<{ id: number; username?: string; first_name?: string } | null>(null);
+  const [savedEmail, setSavedEmail] = useState<string>(() => localStorage.getItem('s0_email') || '');
+  const [emailInput, setEmailInput] = useState('');
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [authError, setAuthError] = useState('');
+
+  const [tier, setTier] = useState<'std' | 'pro'>('std');
+  const [prompt, setPrompt] = useState('');
+  const [messages, setMessages] = useState<ChatMsg[]>([]);
+  const [versions, setVersions] = useState<VersionItem[]>([]);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [enhancing, setEnhancing] = useState(false);
+
+  const [tab, setTab] = useState<'chat' | 'preview' | 'code'>('chat');
+  const [showBilling, setShowBilling] = useState(false);
+  const [promoInput, setPromoInput] = useState('');
+  const [promoMsg, setPromoMsg] = useState('');
+  const [promoLoading, setPromoLoading] = useState(false);
+
+  const [publishing, setPublishing] = useState(false);
+  const [publishedUrl, setPublishedUrl] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
   const activeVersion = useMemo(
     () => versions.find((v) => v.id === activeId) || versions.at(-1) || null,
     [versions, activeId]
