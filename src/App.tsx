@@ -56,3 +56,4 @@
       setBuildLog([]);
     }
   }, [prompt, isGenerating, credits, activeVersion, versions, streamBuildLog, startTimer, stopTimer]);
+export default App;
