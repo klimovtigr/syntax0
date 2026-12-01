@@ -24,6 +24,10 @@ export function App() {
   const [tgUser, setTgUser] = useState<{ id: number; username?: string; first_name?: string } | null>(null);
   const [savedEmail, setSavedEmail] = useState<string>(() => localStorage.getItem('s0_email') || '');
   const [emailInput, setEmailInput] = useState('');
+  const [otpStep, setOtpStep] = useState(false);
+  const [otpCode, setOtpCode] = useState('');
+  const [otpLoading, setOtpLoading] = useState(false);
+
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [authError, setAuthError] = useState('');
@@ -38,6 +42,8 @@ export function App() {
 
   const [tab, setTab] = useState<'chat' | 'preview' | 'code'>('chat');
   const [showBilling, setShowBilling] = useState(false);
+  const [payTab, setPayTab] = useState<'stars' | 'card'>('stars');
+  const [payingPkg, setPayingPkg] = useState<string | null>(null);
   const [promoInput, setPromoInput] = useState('');
   const [promoMsg, setPromoMsg] = useState('');
   const [promoLoading, setPromoLoading] = useState(false);
@@ -52,18 +58,31 @@ export function App() {
   );
 
   useEffect(() => {
-    const wa = (window as unknown as { Telegram?: { WebApp?: { ready?: () => void; expand?: () => void; initDataUnsafe?: { user?: { id: number; username?: string; first_name?: string } } } } }).Telegram?.WebApp;
-    wa?.ready?.();
-    wa?.expand?.();
-    const u = wa?.initDataUnsafe?.user;
-    if (u?.id) {
-      setTgUser(u);
-      syncUser({ telegram_id: u.id, username: u.username || u.first_name || 'tg_user' });
-    } else if (savedEmail) {
-      syncUser({ email: savedEmail });
-    } else {
-      setAuthLoading(false);
-    }
+    let attempts = 0;
+    const initAuth = () => {
+      const wa = (window as unknown as { Telegram?: { WebApp?: { ready?: () => void; expand?: () => void; initDataUnsafe?: { user?: { id: number; username?: string; first_name?: string } } } } }).Telegram?.WebApp;
+      if (wa) {
+        wa.ready?.();
+        wa.expand?.();
+      }
+      const u = wa?.initDataUnsafe?.user;
+      if (u?.id) {
+        setTgUser(u);
+        syncUser({ telegram_id: u.id, username: u.username || u.first_name || 'tg_user' });
+        return;
+      }
+      if (attempts < 6) {
+        attempts += 1;
+        setTimeout(initAuth, 150);
+        return;
+      }
+      if (savedEmail) {
+        syncUser({ email: savedEmail });
+      } else {
+        setAuthLoading(false);
+      }
+    };
+    initAuth();
   }, []);
 
   useEffect(() => {
@@ -82,25 +101,66 @@ export function App() {
       const data = await resp.json();
       if (!resp.ok) throw new Error(data?.error || 'Ошибка входа');
       setProfile(data.user);
-      if (payload.email) {
-        const clean = payload.email.trim().toLowerCase();
-        localStorage.setItem('s0_email', clean);
-        setSavedEmail(clean);
-      }
     } catch (e) {
+      if (payload.email) {
+        localStorage.removeItem('s0_email');
+        setSavedEmail('');
+      }
       setAuthError(e instanceof Error ? e.message : 'Ошибка авторизации');
     } finally {
       setAuthLoading(false);
     }
   }
-  function handleEmailLogin(e: React.FormEvent) {
+  async function handleSendOtp(e: React.FormEvent) {
     e.preventDefault();
     const clean = emailInput.trim().toLowerCase();
     if (!clean || !clean.includes('@')) {
       setAuthError('Введи корректный email');
       return;
     }
-    syncUser({ email: clean });
+    setOtpLoading(true);
+    setAuthError('');
+    try {
+      const resp = await fetch('/api/user', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'send_otp', email: clean }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data?.error || 'Не удалось отправить код');
+      setOtpStep(true);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Ошибка отправки кода');
+    } finally {
+      setOtpLoading(false);
+    }
+  }
+
+  async function handleVerifyOtp(e: React.FormEvent) {
+    e.preventDefault();
+    const clean = emailInput.trim().toLowerCase();
+    if (otpCode.trim().length < 6) {
+      setAuthError('Введи 6-значный код из письма');
+      return;
+    }
+    setOtpLoading(true);
+    setAuthError('');
+    try {
+      const resp = await fetch('/api/user', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'verify_otp', email: clean, code: otpCode.trim() }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data?.error || 'Неверный код');
+      localStorage.setItem('s0_email', clean);
+      setSavedEmail(clean);
+      setProfile(data.user);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Ошибка проверки кода');
+    } finally {
+      setOtpLoading(false);
+    }
   }
 
   function startNewProject() {
@@ -112,11 +172,42 @@ export function App() {
     setTab('chat');
   }
 
-  function openSupport() {
-    const link = 'https://' + ['t', 'me'].join('.') + '/Syntax0_help';
+  function openSupport(prefillText?: string) {
+    const base = 'https://' + ['t', 'me'].join('.') + '/Syntax0_help';
+    const link = prefillText ? `${base}?text=${encodeURIComponent(prefillText)}` : base;
     const wa = (window as unknown as { Telegram?: { WebApp?: { openTelegramLink?: (u: string) => void } } }).Telegram?.WebApp;
     if (wa?.openTelegramLink) wa.openTelegramLink(link);
     else window.open(link, '_blank');
+  }
+  async function handleBuyStars(pkg: 'std15' | 'pro10') {
+    if (!profile || payingPkg) return;
+    setPayingPkg(pkg);
+    try {
+      const resp = await fetch('/api/bot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'create_invoice', pkg, account_key: profile.account_key }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.url) throw new Error(data?.error || 'Не удалось создать счёт');
+
+      const wa = (window as unknown as { Telegram?: { WebApp?: { openInvoice?: (u: string, cb: (s: string) => void) => void } } }).Telegram?.WebApp;
+      if (wa?.openInvoice) {
+        wa.openInvoice(data.url, (status) => {
+          if (status === 'paid') {
+            if (tgUser?.id) syncUser({ telegram_id: tgUser.id });
+            else if (savedEmail) syncUser({ email: savedEmail });
+            setShowBilling(false);
+          }
+        });
+      } else {
+        window.open(data.url, '_blank');
+      }
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Ошибка оплаты Stars');
+    } finally {
+      setPayingPkg(null);
+    }
   }
 
   async function handleEnhance() {
@@ -186,7 +277,7 @@ export function App() {
         setPromoMsg(`❌ ${data?.error || 'Ошибка активации'}`);
       } else {
         if (data?.user) setProfile(data.user);
-        setPromoMsg(`✅ Начислено +${data.bonus} генераций!`);
+        setPromoMsg(`✅ Начислено ${data.bonus} генераций!`);
         setPromoInput('');
       }
     } catch {
@@ -228,13 +319,30 @@ export function App() {
   if (!profile) {
     return (
       <div className="min-h-screen bg-[#09090B] text-zinc-100 flex items-center justify-center p-4">
-        <form onSubmit={handleEmailLogin} className="w-full max-w-sm bg-[#121216] border border-white/10 rounded-3xl p-6 space-y-4">
-          <div className="text-center text-2xl font-extrabold">Syntax<span className="text-sky-400">0</span></div>
-          <p className="text-xs text-zinc-400 text-center">Войди по email для сохранения баланса и промокодов</p>
-          <input type="email" required value={emailInput} onChange={(e) => setEmailInput(e.target.value)} placeholder="name@example.com" className="w-full px-4 py-3 rounded-xl bg-zinc-950 border border-white/10 text-sm text-white" />
-          {authError && <div className="text-xs text-red-400">{authError}</div>}
-          <button type="submit" className="w-full py-3 rounded-xl bg-sky-500 text-zinc-950 font-semibold text-sm">Продолжить (2 генерации)</button>
-        </form>
+        {!otpStep ? (
+          <form onSubmit={handleSendOtp} className="w-full max-w-sm bg-[#121216] border border-white/10 rounded-3xl p-6 space-y-4">
+            <div className="text-center text-2xl font-extrabold">Syntax<span className="text-sky-400">0</span></div>
+            <p className="text-xs text-zinc-400 text-center">Введи email — отправим 6-значный код для входа и начисления 2 генераций</p>
+            <input type="email" required value={emailInput} onChange={(e) => setEmailInput(e.target.value)} placeholder="name@example.com" className="w-full px-4 py-3 rounded-xl bg-zinc-950 border border-white/10 text-sm text-white" />
+            {authError && <div className="text-xs text-red-400">{authError}</div>}
+            <button type="submit" disabled={otpLoading} className="w-full py-3 rounded-xl bg-sky-500 text-zinc-950 font-semibold text-sm">
+              {otpLoading ? 'Отправка кода...' : 'Получить код на почту'}
+            </button>
+          </form>
+        ) : (
+          <form onSubmit={handleVerifyOtp} className="w-full max-w-sm bg-[#121216] border border-white/10 rounded-3xl p-6 space-y-4">
+            <div className="text-center text-xl font-bold">Подтверди почту</div>
+            <p className="text-xs text-zinc-400 text-center">Код отправлен на <strong className="text-white">{emailInput}</strong></p>
+            <input type="text" inputMode="numeric" maxLength={6} required value={otpCode} onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))} placeholder="000000" className="w-full px-4 py-3 rounded-xl bg-zinc-950 border border-white/10 text-center text-xl tracking-[0.4em] font-mono text-white" />
+            {authError && <div className="text-xs text-red-400">{authError}</div>}
+            <button type="submit" disabled={otpLoading} className="w-full py-3 rounded-xl bg-sky-500 text-zinc-950 font-semibold text-sm">
+              {otpLoading ? 'Проверка...' : 'Войти в Syntax0'}
+            </button>
+            <button type="button" onClick={() => { setOtpStep(false); setOtpCode(''); setAuthError(''); }} className="w-full text-xs text-zinc-500 hover:text-zinc-300">
+              ← Изменить email
+            </button>
+          </form>
+        )}
       </div>
     );
   }
@@ -259,7 +367,7 @@ export function App() {
             ⚡ {profile.std_credits} · 💎 {profile.pro_credits || 0} +
           </button>
           {!tgUser && (
-            <button onClick={() => { localStorage.removeItem('s0_email'); setSavedEmail(''); setProfile(null); }} className="px-2.5 py-1.5 rounded-full bg-zinc-900 border border-white/10 text-[11px] text-zinc-400">
+            <button onClick={() => { localStorage.removeItem('s0_email'); setSavedEmail(''); setProfile(null); setOtpStep(false); }} className="px-2.5 py-1.5 rounded-full bg-zinc-900 border border-white/10 text-[11px] text-zinc-400">
               Выйти
             </button>
           )}
@@ -313,6 +421,7 @@ export function App() {
             <div ref={chatEndRef} />
           </div>
         )}
+
         {tab === 'preview' && activeVersion && (
           <div className="flex-1 flex flex-col">
             <div className="px-4 py-2 bg-zinc-900/80 border-b border-white/10 flex items-center justify-between gap-2">
@@ -373,33 +482,53 @@ export function App() {
         <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
           <div className="w-full max-w-md bg-[#121216] border border-white/10 rounded-3xl p-5 space-y-4">
             <div className="flex justify-between items-center">
-              <h2 className="font-bold text-base">Баланс: ⚡ {profile.std_credits} · 💎 {profile.pro_credits || 0}</h2>
-              <button onClick={() => { setShowBilling(false); setPromoMsg(''); }} className="text-zinc-400 px-2">✕</button>
-            </div>
-            <form onSubmit={handleRedeemPromo} className="space-y-2">
-              <div className="flex gap-2">
-                <input type="text" value={promoInput} onChange={(e) => setPromoInput(e.target.value)} placeholder="Введи промокод" className="flex-1 px-3 py-2 rounded-xl bg-zinc-950 border border-white/10 text-sm uppercase" />
-                <button type="submit" disabled={promoLoading || !promoInput.trim()} className="px-4 py-2 rounded-xl bg-sky-500 text-zinc-950 font-semibold text-xs">
-                  {promoLoading ? '...' : 'Ввести'}
-                </button>
-              </div>
-              {promoMsg && <div className="text-xs">{promoMsg}</div>}
-            </form>
-            <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/10">
-              <button type="button" onClick={openSupport} className="p-3 rounded-2xl bg-zinc-950 border border-white/10 text-left">
-                <div className="font-bold text-sm">⚡ 15 Базовых</div>
-                <div className="text-xs text-sky-400">290 ₽ / 150 Stars</div>
-              </button>
-              <button type="button" onClick={openSupport} className="p-3 rounded-2xl bg-zinc-950 border border-violet-400/30 text-left">
-                <div className="font-bold text-sm">💎 10 Pro (Sonnet)</div>
-                <div className="text-xs text-violet-400">490 ₽ / 250 Stars</div>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
+              <div>
+Баланс: ⚡ {profile.std_credits} · 💎 {profile.pro_credits || 0}
+ID: {profile.account_key}
 
+<button onClick={() => { setShowBilling(false); setPromoMsg(''); }} className="text-zinc-400 px-2">✕
+<input type="text" value={promoInput} onChange={(e) => setPromoInput(e.target.value)} placeholder="Введи промокод" className="flex-1 px-3 py-2 rounded-xl bg-zinc-950 border border-white/10 text-sm uppercase" />
+<button type="submit" disabled={promoLoading || !promoInput.trim()} className="px-4 py-2 rounded-xl bg-sky-500 text-zinc-950 font-semibold text-xs">
+{promoLoading ? '...' : 'Ввести'}
+
+
+{promoMsg && {promoMsg}}
+<button type="button" onClick={() => setPayTab('stars')} className={flex-1 py-1.5 rounded-lg text-xs font-semibold ${payTab === 'stars' ? 'bg-sky-500 text-zinc-950' : 'text-zinc-400'}}>
+⭐ Telegram Stars (Авто)
+
+<button type="button" onClick={() => setPayTab('card')} className={flex-1 py-1.5 rounded-lg text-xs font-semibold ${payTab === 'card' ? 'bg-sky-500 text-zinc-950' : 'text-zinc-400'}}>
+💳 Переводом (РФ)
+
+{payTab === 'stars' ? (
+
+<button type="button" disabled={payingPkg !== null} onClick={() => handleBuyStars('std15')} className="p-3 rounded-2xl bg-zinc-950 hover:bg-zinc-900 border border-white/10 text-left">
+⚡ 15 Базовых
+{payingPkg === 'std15' ? 'Счёт...' : '150 Stars ⭐'}
+
+<button type="button" disabled={payingPkg !== null} onClick={() => handleBuyStars('pro10')} className="p-3 rounded-2xl bg-zinc-950 hover:bg-zinc-900 border border-violet-400/30 text-left">
+💎 10 Pro (Sonnet)
+{payingPkg === 'pro10' ? 'Счёт...' : '250 Stars ⭐'}
+
+
+) : (
+
+
+Озон Банк · Клим А.
+<button type="button" onClick={() => copyText('2204321140764010')} className="px-2 py-0.5 rounded bg-zinc-800 text-sky-400 font-semibold">
+{copied ? 'Скопировано ✓' : 'Копия карты'}
+
+
+2204 3211 4076 4010
+Тарифы: 290 ₽ (15 Базовых) или 490 ₽ (10 Pro). После перевода отправь чек менеджеру:
+<button type="button" onClick={() => openSupport(Оплатил переводом. Мой аккаунт: ${profile.account_key})} className="w-full py-2.5 rounded-xl bg-sky-500 text-zinc-950 font-semibold text-xs">
+Отправить чек менеджеру →
+
+
+)}
+
+
+)}
+
+);
+}
 export default App;
