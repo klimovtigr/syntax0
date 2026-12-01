@@ -1,27 +1,28 @@
 const TOKEN = '9009636596:AAEVi6OGFIRMT5RPefYs20VWSn_tVPHbKiM';
 
-export default async function handler(req, res) {
+module.exports = async function handler(req, res) {
   try {
     const tgBase = ['https://telegram.org', 'bot' + TOKEN].join('/');
 
     if (req.method === 'GET') {
-      const r = await fetch(`${tgBase}/setWebhook?url=https://vercel.app`);
+      const r = await fetch(tgBase + '/setWebhook?url=https://vercel.app');
       const text = await r.text();
       return res.status(200).send(text);
     }
 
     if (req.method !== 'POST') return res.status(200).send('OK');
-    const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {};
-    const { message, callback_query } = body;
+    const body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
+    const message = body.message;
+    const callback_query = body.callback_query;
 
     const send = (method, payload) =>
-      fetch(`${tgBase}/${method}`, {
+      fetch(tgBase + '/' + method, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
 
-    if (message?.text?.startsWith('/start')) {
+    if (message && message.text && message.text.indexOf('/start') === 0) {
       await send('sendPhoto', {
         chat_id: message.chat.id,
         photo: 'https://vercel.app',
@@ -49,6 +50,6 @@ export default async function handler(req, res) {
 
     return res.status(200).json({ ok: true });
   } catch (err) {
-    return res.status(200).json({ ok: false, error: String(err?.message || err) });
+    return res.status(200).json({ ok: false, error: String(err && err.message ? err.message : err) });
   }
-}
+};
