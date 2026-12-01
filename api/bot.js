@@ -1,0 +1,41 @@
+const TOKEN = '9009636596:AAEVi6OGFIRMT5RPefYs20VWSn_tVPHbKiM';
+
+export default async function handler(req, res) {
+  if (req.method !== 'POST') return res.status(200).send('OK');
+  const { message, callback_query } = req.body || {};
+
+  const send = (method, body) =>
+    fetch(`https://telegram.org{TOKEN}/${method}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+
+  if (message?.text?.startsWith('/start')) {
+    await send('sendPhoto', {
+      chat_id: message.chat.id,
+      photo: 'https://vercel.app',
+      caption:
+        '⚡ <b>Syntax0 — AI-конструктор Telegram Mini Apps.</b>\n\n' +
+        'Опиши идею в двух словах — за 20 секунд нейросеть соберёт готовое приложение в тёмном стиле и выдаст ссылку для запуска.\n\n' +
+        '• Сборка из текста без кода\n' +
+        '• Версии v1 / v2 и просмотр кода\n' +
+        '• Деплой по ссылке в 1 клик\n\n' +
+        'Жми кнопку ниже, чтобы создать первое приложение 👇',
+      parse_mode: 'HTML',
+      reply_markup: {
+        inline_keyboard: [
+          [{ text: 'Создать проект 🚀', web_app: { url: 'https://syntax0.vercel.app' } }],
+          [{ text: 'Акции и Новости 🔔', url: 'https://t.me' }],
+          [{ text: 'Помощь ⚙️', url: 'https://t.me' }],
+        ],
+      },
+    });
+  }
+
+  if (callback_query) {
+    await send('answerCallbackQuery', { callback_query_id: callback_query.id });
+  }
+
+  return res.status(200).json({ ok: true });
+}
