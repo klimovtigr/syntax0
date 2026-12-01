@@ -45,9 +45,9 @@ export async function generateHtml(opts: GenerateOptions): Promise<string> {
   ];
 
   const data = await callApi(messages, 0.5, 16384);
-  const first = Array.isArray(data?.choices) ? data.choices[0] : null;
+  const first = Array.isArray(data?.choices) ? data.choices.at(0) : null;
   const content: string = first?.message?.content ?? '';
-  if (!content) throw new Error('Пустой ответ от модели');
+  if (!content.trim()) throw new Error('Модель вернула пустой ответ. Попробуй ещё раз.');
   return extractHtml(content);
 }
 
@@ -60,7 +60,7 @@ export async function enhancePrompt(brief: string): Promise<string> {
     { role: 'user', content: brief },
   ];
   const data = await callApi(messages, 0.5, 800);
-  const first = Array.isArray(data?.choices) ? data.choices[0] : null;
+  const first = Array.isArray(data?.choices) ? data.choices.at(0) : null;
   return (first?.message?.content ?? '').trim() || brief;
 }
 
@@ -98,7 +98,8 @@ async function callApi(messages: Array<{ role: string; content: string }>, tempe
       if (dataStr === '[DONE]') continue;
       try {
         const json = JSON.parse(dataStr);
-        const delta = json?.choices?.[0]?.delta?.content;
+        const choice = Array.isArray(json?.choices) ? json.choices.at(0) : null;
+        const delta = choice?.delta?.content;
         if (delta) fullContent += delta;
       } catch {
         // ignore partial chunks
