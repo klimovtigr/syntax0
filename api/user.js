@@ -39,7 +39,6 @@ export default async function handler(req, res) {
   try {
     const { action, telegram_id, email, code, username, tier, promo } = req.body || {};
 
-    // 1. Отправка 6-значного кода на Email через Supabase Auth OTP
     if (action === 'send_otp') {
       const cleanEmail = String(email || '').trim().toLowerCase();
       if (!cleanEmail || !cleanEmail.includes('@')) {
@@ -61,7 +60,6 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true });
     }
 
-    // 2. Проверка 6-значного кода из письма перед входом
     if (action === 'verify_otp') {
       const cleanEmail = String(email || '').trim().toLowerCase();
       const token = String(code || '').trim();
@@ -95,10 +93,9 @@ export default async function handler(req, res) {
     const found = await sbFetch(q);
     if (!found.ok) return res.status(500).json({ error: 'Ошибка чтения базы пользователей' });
 
-    let user = Array.isArray(found.data) && found.data.length > 0 ? found.data : null;
+    let user = Array.isArray(found.data) && found.data.length > 0 ? found.data[0] : null;
 
     if (!user) {
-      // Создаём новый профиль только для Telegram-пользователя или после verify_otp
       if (!telegram_id && action !== 'verify_otp') {
         return res.status(401).json({ error: 'Требуется подтверждение email по коду' });
       }
@@ -115,7 +112,7 @@ export default async function handler(req, res) {
         }),
       });
       if (!created.ok) return res.status(500).json({ error: 'Не удалось создать профиль' });
-      user = Array.isArray(created.data) ? created.data : created.data;
+      user = Array.isArray(created.data) ? created.data[0] : created.data;
     }
 
     if (action === 'sync' || action === 'verify_otp') {
@@ -132,7 +129,7 @@ export default async function handler(req, res) {
         method: 'PATCH',
         body: JSON.stringify({ [field]: current - 1 }),
       });
-      user = Array.isArray(updated.data) ? updated.data : user;
+      user = Array.isArray(updated.data) ? updated.data[0] : user;
       return res.status(200).json({ user });
     }
 
@@ -154,7 +151,7 @@ export default async function handler(req, res) {
           used_promos: [...used, codeStr],
         }),
       });
-      user = Array.isArray(updated.data) ? updated.data : user;
+      user = Array.isArray(updated.data) ? updated.data[0] : user;
       const bonusText = reward.pro > 0 ? `+${reward.pro} Pro` : `+${reward.std} Базовых`;
       return res.status(200).json({ user, bonus: bonusText });
     }
