@@ -24,10 +24,10 @@ export default async function handler(req, res) {
       });
 
     if (message && message.text && message.text.indexOf('/start') === 0) {
-      await send('sendPhoto', {
+      await send('sendMessage', {
         chat_id: message.chat.id,
-        photo: 'https://vercel.app',
-        caption:
+        text:
+          '<a href="https://vercel.app">&#8205;</a>' +
           '⚡ <b>Syntax0 — AI-конструктор Telegram Mini Apps.</b>\n\n' +
           'Опиши идею в двух словах — за 20 секунд нейросеть соберёт готовое приложение в тёмном стиле и выдаст ссылку для запуска.\n\n' +
           '• Сборка из текста без кода\n' +
@@ -35,6 +35,12 @@ export default async function handler(req, res) {
           '• Деплой по ссылке в 1 клик\n\n' +
           'Жми кнопку ниже, чтобы создать первое приложение 👇',
         parse_mode: 'HTML',
+        link_preview_options: {
+          is_disabled: false,
+          url: 'https://vercel.app',
+          prefer_large_media: true,
+          show_above_text: true,
+        },
         reply_markup: {
           inline_keyboard: [
             [{ text: 'Создать проект 🚀', web_app: { url: 'https://vercel.app' } }],
