@@ -6,6 +6,7 @@ interface VersionItem {
   label: string;
   html: string;
   prompt: string;
+  tier: 'std' | 'pro';
 }
 
 interface ChatMsg {
@@ -16,6 +17,7 @@ interface ChatMsg {
 interface UserProfile {
   account_key: string;
   std_credits: number;
+  pro_credits: number;
 }
 
 export function App() {
@@ -26,6 +28,7 @@ export function App() {
   const [authLoading, setAuthLoading] = useState(true);
   const [authError, setAuthError] = useState('');
 
+  const [tier, setTier] = useState<'std' | 'pro'>('std');
   const [prompt, setPrompt] = useState('');
   const [messages, setMessages] = useState<ChatMsg[]>([]);
   const [versions, setVersions] = useState<VersionItem[]>([]);
@@ -63,10 +66,10 @@ export function App() {
       setAuthLoading(false);
     }
   }, []);
-
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, loading]);
+
   async function syncUser(payload: { telegram_id?: number; email?: string; username?: string }) {
     setAuthLoading(true);
     setAuthError('');
@@ -110,6 +113,13 @@ export function App() {
     setTab('chat');
   }
 
+  function openSupport() {
+    const link = 'https://' + ['t', 'me'].join('.') + '/Syntax0_help';
+    const wa = (window as unknown as { Telegram?: { WebApp?: { openTelegramLink?: (u: string) => void } } }).Telegram?.WebApp;
+    if (wa?.openTelegramLink) wa.openTelegramLink(link);
+    else window.open(link, '_blank');
+  }
+
   async function handleEnhance() {
     if (!prompt.trim() || enhancing || loading) return;
     setEnhancing(true);
@@ -119,34 +129,40 @@ export function App() {
       setEnhancing(false);
     }
   }
-
   async function handleGenerate(e?: React.FormEvent) {
     e?.preventDefault();
     const text = prompt.trim();
     if (!text || loading || !profile) return;
-    if ((profile.std_credits || 0) <= 0) {
+
+    const available = tier === 'pro' ? Number(profile.pro_credits || 0) : Number(profile.std_credits || 0);
+    if (available <= 0) {
       setShowBilling(true);
       return;
     }
+
     setPrompt('');
-    setMessages((prev) => [...prev, { role: 'user', text }]);
+    setMessages((prev) => [...prev, { role: 'user', text: `${tier === 'pro' ? '💎 [Pro] ' : ''}${text}` }]);
     setLoading(true);
     setPublishedUrl(null);
+
     try {
-      const html = await generateHtml({ prompt: text, previousHtml: activeVersion?.html });
+      const html = await generateHtml({ prompt: text, previousHtml: activeVersion?.html, tier });
       const spendResp = await fetch('/api/user', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'spend', telegram_id: tgUser?.id, email: savedEmail || undefined, tier: 'std' }),
+        body: JSON.stringify({ action: 'spend', telegram_id: tgUser?.id, email: savedEmail || undefined, tier }),
       });
       const spendData = await spendResp.json();
       if (spendData?.user) setProfile(spendData.user);
 
       const nextNum = versions.length + 1;
-      const newItem: VersionItem = { id: `v${nextNum}_${Date.now()}`, label: `v${nextNum}`, html, prompt: text };
+      const newItem: VersionItem = { id: `v${nextNum}_${Date.now()}`, label: `v${nextNum}`, html, prompt: text, tier };
       setVersions((prev) => [...prev, newItem]);
       setActiveId(newItem.id);
-      setMessages((prev) => [...prev, { role: 'assistant', text: `Сборка ${newItem.label} готова! Открой «Превью» или нажми «Опубликовать».` }]);
+      setMessages((prev) => [
+        ...prev,
+        { role: 'assistant', text: `Сборка ${newItem.label} (${tier === 'pro' ? 'Pro' : 'Базовая'}) готова! Открой «Превью» или нажми «Опубликовать».` },
+      ]);
       setTab('preview');
     } catch (err) {
       setMessages((prev) => [...prev, { role: 'error', text: err instanceof Error ? err.message : 'Ошибка генерации' }]);
@@ -154,6 +170,7 @@ export function App() {
       setLoading(false);
     }
   }
+
   async function handleRedeemPromo(e: React.FormEvent) {
     e.preventDefault();
     if (!promoInput.trim() || promoLoading || !profile) return;
@@ -179,7 +196,6 @@ export function App() {
       setPromoLoading(false);
     }
   }
-
   async function handlePublish() {
     if (!activeVersion || publishing) return;
     setPublishing(true);
@@ -223,18 +239,25 @@ export function App() {
     );
   }
 
+  const isPro = tier === 'pro';
+
   return (
-    <div className="min-h-screen bg-[#09090B] text-zinc-100 flex flex-col max-w-2xl mx-auto border-x border-zinc-800/70">
-      <header className="sticky top-0 z-20 backdrop-blur-xl bg-zinc-950/90 border-b border-white/10 px-4 py-3 flex items-center justify-between">
+    <div className="min-h-screen bg-[#09090B] text-zinc-100 flex flex-col max-w-2xl mx-auto border-x border-zinc-800/70 relative overflow-hidden">
+      <div className={`pointer-events-none absolute -top-28 left-1/2 -translate-x-1/2 w-[440px] h-[300px] rounded-full blur-[115px] transition-all duration-700 ${isPro ? 'bg-violet-600/35' : 'bg-sky-500/25'}`} />
+      <div className={`pointer-events-none absolute bottom-16 left-1/2 -translate-x-1/2 w-[360px] h-[220px] rounded-full blur-[110px] transition-all duration-700 ${isPro ? 'bg-fuchsia-600/20' : 'bg-cyan-500/15'}`} />
+
+      <header className="sticky top-0 z-20 backdrop-blur-xl bg-zinc-950/80 border-b border-white/10 px-4 py-3 flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <span className="font-extrabold text-lg">Syntax<span className="text-sky-400">0</span></span>
+          <span className="font-extrabold text-lg">
+            Syntax<span className={`transition-colors duration-500 ${isPro ? 'text-violet-400' : 'text-sky-400'}`}>0</span>
+          </span>
           {versions.length > 0 && (
             <button onClick={startNewProject} className="px-2.5 py-1 rounded-full bg-zinc-900 border border-white/10 text-xs text-zinc-300">+ Новый</button>
           )}
         </div>
         <div className="flex items-center gap-2">
-          <button onClick={() => setShowBilling(true)} className="px-3 py-1.5 rounded-full bg-sky-500/15 border border-sky-400/30 text-sky-300 text-xs font-semibold">
-            ⚡ {profile.std_credits} +
+          <button onClick={() => setShowBilling(true)} className={`px-3 py-1.5 rounded-full border text-xs font-semibold transition-colors duration-500 ${isPro ? 'bg-violet-500/15 border-violet-400/30 text-violet-300' : 'bg-sky-500/15 border-sky-400/30 text-sky-300'}`}>
+            ⚡ {profile.std_credits} · 💎 {profile.pro_credits || 0} +
           </button>
           {!tgUser && (
             <button onClick={() => { localStorage.removeItem('s0_email'); setSavedEmail(''); setProfile(null); }} className="px-2.5 py-1.5 rounded-full bg-zinc-900 border border-white/10 text-[11px] text-zinc-400">
@@ -244,17 +267,17 @@ export function App() {
         </div>
       </header>
       {versions.length > 0 && (
-        <div className="px-4 py-2 bg-zinc-950/60 border-b border-white/5 flex items-center justify-between gap-2">
+        <div className="relative z-10 px-4 py-2 bg-zinc-950/60 border-b border-white/5 flex items-center justify-between gap-2">
           <div className="flex gap-1 bg-zinc-900 p-1 rounded-xl">
             {(['chat', 'preview', 'code'] as const).map((t) => (
-              <button key={t} onClick={() => setTab(t)} className={`px-3 py-1 rounded-lg text-xs ${tab === t ? 'bg-sky-500 text-zinc-950 font-semibold' : 'text-zinc-400'}`}>
+              <button key={t} onClick={() => setTab(t)} className={`px-3 py-1 rounded-lg text-xs transition-colors ${tab === t ? (isPro ? 'bg-violet-500 text-white font-semibold' : 'bg-sky-500 text-zinc-950 font-semibold') : 'text-zinc-400'}`}>
                 {t === 'chat' ? 'Чат' : t === 'preview' ? 'Превью' : 'Код'}
               </button>
             ))}
           </div>
           <div className="flex gap-1 overflow-x-auto">
             {versions.map((v) => (
-              <button key={v.id} onClick={() => setActiveId(v.id)} className={`px-2 py-1 rounded-lg text-xs font-mono border ${activeVersion?.id === v.id ? 'bg-sky-500/20 border-sky-400/50 text-sky-300' : 'bg-zinc-900 border-white/5 text-zinc-500'}`}>
+              <button key={v.id} onClick={() => setActiveId(v.id)} className={`px-2 py-1 rounded-lg text-xs font-mono border ${activeVersion?.id === v.id ? (isPro ? 'bg-violet-500/20 border-violet-400/50 text-violet-300' : 'bg-sky-500/20 border-sky-400/50 text-sky-300') : 'bg-zinc-900 border-white/5 text-zinc-500'}`}>
                 {v.label}
               </button>
             ))}
@@ -262,29 +285,32 @@ export function App() {
         </div>
       )}
 
-      <main className="flex-1 flex flex-col overflow-hidden">
+      <main className="relative z-10 flex-1 flex flex-col overflow-hidden">
         {tab === 'chat' && (
           <div className="flex-1 overflow-y-auto p-4 space-y-3">
             {messages.length === 0 ? (
               <div className="py-10 text-center space-y-4">
+                <div className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs transition-colors duration-500 ${isPro ? 'bg-violet-500/15 border-violet-400/30 text-violet-300' : 'bg-sky-500/15 border-sky-400/30 text-sky-300'}`}>
+                  {isPro ? '💎 Pro Engine · Claude Sonnet' : '⚡ Standard Engine · Claude Haiku'}
+                </div>
                 <h1 className="text-2xl font-bold">Опиши идею Telegram Mini App</h1>
-                <p className="text-xs text-zinc-400">Нейросеть соберёт готовый интерфейс и выдаст ссылку для запуска</p>
+                <p className="text-xs text-zinc-400">{isPro ? 'Claude Sonnet создаёт сложную логику, графики и богатые анимации' : 'Claude Haiku быстро собирает лёгкие интерфейсы за 15 секунд'}</p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-w-lg mx-auto text-left">
                   {['Калькулятор калорий и трекер воды', 'Магазин кроссовок с корзиной и заказом', 'Трекер привычек со стриками', 'Крипто-кошелёк с курсами и переводом'].map((s) => (
-                    <button key={s} onClick={() => setPrompt(s)} className="p-3 rounded-2xl bg-[#121216] border border-white/10 text-xs text-zinc-300 text-left">{s}</button>
+                    <button key={s} onClick={() => setPrompt(s)} className="p-3 rounded-2xl bg-[#121216]/90 hover:bg-zinc-900 border border-white/10 text-xs text-zinc-300 text-left transition">{s}</button>
                   ))}
                 </div>
               </div>
             ) : (
               messages.map((m, i) => (
                 <div key={i} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-                  <div className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm whitespace-pre-wrap ${m.role === 'user' ? 'bg-sky-500 text-zinc-950 font-medium' : m.role === 'error' ? 'bg-red-500/15 text-red-300' : 'bg-[#121216] border border-white/10 text-zinc-200'}`}>
+                  <div className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm whitespace-pre-wrap ${m.role === 'user' ? (isPro ? 'bg-violet-500 text-white font-medium' : 'bg-sky-500 text-zinc-950 font-medium') : m.role === 'error' ? 'bg-red-500/15 text-red-300' : 'bg-[#121216]/90 border border-white/10 text-zinc-200'}`}>
                     {m.text}
                   </div>
                 </div>
               ))
             )}
-            {loading && <div className="text-xs text-sky-300 animate-pulse">⚡ Собираю интерфейс и кнопки...</div>}
+            {loading && <div className={`text-xs animate-pulse ${isPro ? 'text-violet-300' : 'text-sky-300'}`}>{isPro ? '💎 Claude Sonnet проектирует архитектуру и анимации...' : '⚡ Claude Haiku собирает интерфейс и кнопки...'}</div>}
             <div ref={chatEndRef} />
           </div>
         )}
@@ -299,7 +325,7 @@ export function App() {
                   <button onClick={() => copyText(publishedUrl)} className="text-[11px] px-2 py-0.5 rounded bg-emerald-500 text-zinc-950 font-semibold">{copied ? 'Готово' : 'Копия'}</button>
                 </div>
               ) : (
-                <button onClick={handlePublish} disabled={publishing} className="px-3 py-1.5 rounded-xl bg-sky-500 text-zinc-950 text-xs font-semibold">
+                <button onClick={handlePublish} disabled={publishing} className={`px-3 py-1.5 rounded-xl text-xs font-semibold ${isPro ? 'bg-violet-500 text-white' : 'bg-sky-500 text-zinc-950'}`}>
                   {publishing ? 'Публикация...' : '🚀 Опубликовать'}
                 </button>
               )}
@@ -321,21 +347,35 @@ export function App() {
         )}
       </main>
 
-      <form onSubmit={handleGenerate} className="sticky bottom-0 z-20 backdrop-blur-xl bg-zinc-950/95 border-t border-white/10 p-3 flex items-end gap-2">
-        <button type="button" onClick={handleEnhance} disabled={!prompt.trim() || enhancing || loading} className="p-2.5 rounded-xl bg-zinc-900 border border-white/10 text-sky-400 disabled:opacity-40 text-xs font-semibold">
-          {enhancing ? '...' : '✨ ТЗ'}
-        </button>
-        <textarea rows={1} value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder={versions.length > 0 ? `Доработать ${activeVersion?.label}...` : 'Опиши идею Mini App...'} className="flex-1 resize-none rounded-xl bg-[#121216] border border-white/10 px-3.5 py-2.5 text-sm text-white max-h-32" />
-        <button type="submit" disabled={!prompt.trim() || loading} className="px-4 py-2.5 rounded-xl bg-sky-500 disabled:opacity-40 text-zinc-950 font-semibold text-sm">
-          {loading ? '...' : 'Создать'}
-        </button>
-      </form>
+      <div className="sticky bottom-0 z-20 backdrop-blur-xl bg-zinc-950/90 border-t border-white/10 p-3 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <div className="inline-flex p-1 rounded-xl bg-zinc-900 border border-white/10">
+            <button type="button" onClick={() => setTier('std')} className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all duration-300 ${!isPro ? 'bg-sky-500 text-zinc-950 shadow-sm' : 'text-zinc-400 hover:text-white'}`}>
+              ⚡ Базовая ({profile.std_credits})
+            </button>
+            <button type="button" onClick={() => setTier('pro')} className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all duration-300 ${isPro ? 'bg-violet-500 text-white shadow-sm' : 'text-zinc-400 hover:text-white'}`}>
+              💎 Pro ({profile.pro_credits || 0})
+            </button>
+          </div>
+          <span className="text-[11px] text-zinc-500">{isPro ? 'Claude Sonnet · Максимум' : 'Claude Haiku · Быстрая'}</span>
+        </div>
+
+        <form onSubmit={handleGenerate} className="flex items-end gap-2">
+          <button type="button" onClick={handleEnhance} disabled={!prompt.trim() || enhancing || loading} className={`p-2.5 rounded-xl bg-zinc-900 border border-white/10 disabled:opacity-40 text-xs font-semibold ${isPro ? 'text-violet-400' : 'text-sky-400'}`}>
+            {enhancing ? '...' : '✨ ТЗ'}
+          </button>
+          <textarea rows={1} value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder={versions.length > 0 ? `Доработать ${activeVersion?.label}...` : 'Опиши идею Mini App...'} className="flex-1 resize-none rounded-xl bg-[#121216] border border-white/10 px-3.5 py-2.5 text-sm text-white max-h-32" />
+          <button type="submit" disabled={!prompt.trim() || loading} className={`px-4 py-2.5 rounded-xl disabled:opacity-40 font-semibold text-sm transition-colors duration-300 ${isPro ? 'bg-violet-500 hover:bg-violet-400 text-white' : 'bg-sky-500 hover:bg-sky-400 text-zinc-950'}`}>
+            {loading ? '...' : 'Создать'}
+          </button>
+        </form>
+      </div>
 
       {showBilling && (
         <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
           <div className="w-full max-w-md bg-[#121216] border border-white/10 rounded-3xl p-5 space-y-4">
             <div className="flex justify-between items-center">
-              <h2 className="font-bold text-base">Баланс: ⚡ {profile.std_credits}</h2>
+              <h2 className="font-bold text-base">Баланс: ⚡ {profile.std_credits} · 💎 {profile.pro_credits || 0}</h2>
               <button onClick={() => { setShowBilling(false); setPromoMsg(''); }} className="text-zinc-400 px-2">✕</button>
             </div>
             <form onSubmit={handleRedeemPromo} className="space-y-2">
@@ -348,20 +388,18 @@ export function App() {
               {promoMsg && <div className="text-xs">{promoMsg}</div>}
             </form>
             <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/10">
-              <a href="https://t.me" target="_blank" rel="noreferrer" className="p-3 rounded-2xl bg-zinc-950 border border-white/10 block">
-                <div className="font-bold text-sm">15 генераций</div>
+              <button type="button" onClick={openSupport} className="p-3 rounded-2xl bg-zinc-950 border border-white/10 text-left">
+                <div className="font-bold text-sm">⚡ 15 Базовых</div>
                 <div className="text-xs text-sky-400">290 ₽ / 150 Stars</div>
-              </a>
-              <a href="https://t.me" target="_blank" rel="noreferrer" className="p-3 rounded-2xl bg-zinc-950 border border-sky-400/30 block">
-                <div className="font-bold text-sm">50 генераций</div>
-                <div className="text-xs text-sky-400">790 ₽ / 450 Stars</div>
-              </a>
+              </button>
+              <button type="button" onClick={openSupport} className="p-3 rounded-2xl bg-zinc-950 border border-violet-400/30 text-left">
+                <div className="font-bold text-sm">💎 10 Pro (Sonnet)</div>
+                <div className="text-xs text-violet-400">490 ₽ / 250 Stars</div>
+              </button>
             </div>
           </div>
-        </div>
-      )}
-    </div>
-  );
-}
+)}
 
+);
+}
 export default App;
