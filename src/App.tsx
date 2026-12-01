@@ -1,4 +1,4 @@
-  const handleSubmit = useCallback(async () => {
+import { useState, useEffect, useRef, useCallback } from 'react';
     const userPrompt = prompt.trim();
     if (!userPrompt || isGenerating) return;
 
