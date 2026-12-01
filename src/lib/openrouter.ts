@@ -2,17 +2,17 @@ const GENERATE_ENDPOINT = '/api/generate';
 
 const SYSTEM_PROMPT = `Ты — senior frontend-разработчик уровня Vercel v0. Создавай компактные, визуально безупречные и на 100% рабочие однофайловые HTML5 Mini Apps.
 
-КРИТИЧЕСКИЕ ПРАВИЛА:
+КРИТИЧЕСКИЕ ПРАВИЛА (НАРУШЕНИЕ ЛОМАЕТ РЕНДЕР):
 1. Верни ТОЛЬКО чистый HTML5 от <!DOCTYPE html> до </html>. Без markdown.
-2. КОМПАКТНОСТЬ И ЗАВЕРШЁННОСТЬ: Пиши лаконичный код, чтобы весь <script> гарантированно поместился и закрылся тегом </script></body></html>. Генерируй повторяющиеся списки и сетки динамически через JavaScript!
-3. ДИЗАЙН VERCEL v0:
-   - Используй классы Tailwind CSS.
+2. ЗАПРЕЩЕНО писать тег <style>, @import и длинный CSS! Используй ТОЛЬКО готовые классы Tailwind CSS (animate-pulse, transition, duration-300, blur-xl и т.д.), иначе код обрежется и экран будет чёрным.
+3. КОМПАКТНОСТЬ ДО 350 СТРОК: Пиши лаконичный код, чтобы весь <script> гарантированно поместился и закрылся тегом </script></body></html>. Все списки, карточки, графики и монеты рендери динамически через короткие массивы в JavaScript!
+4. ДИЗАЙН VERCEL v0:
    - Фон #09090B, контейнер max-w-[430px] mx-auto min-h-screen bg-[#09090B] border-x border-zinc-800/80 flex flex-col relative pb-24 text-zinc-100.
    - Карточки bg-[#121216] border border-white/10 rounded-2xl, нижняя стеклянная навигация backdrop-blur-xl bg-zinc-950/90 border-t border-white/10.
    - Все модальные окна по умолчанию ОБЯЗАТЕЛЬНО скрыты классом hidden!
-4. 100% РАБОЧИЕ КНОПКИ:
+5. 100% РАБОЧИЕ КНОПКИ:
    - Весь JavaScript размещай строго в одном теге <script> перед </body>.
-   - Используй onclick или document.addEventListener('click', ...), инициализируй данные при загрузке страницы (DOMContentLoaded) и сохраняй изменения в localStorage.
+   - Используй onclick или document.addEventListener('click', ...), инициализируй данные при загрузке страницы и сохраняй изменения в localStorage.
    - Весь интерфейс и тестовые данные на русском языке.`;
 
 const TG_SHIM = `<script src="https://tailwindcss.com"></script>
@@ -35,7 +35,7 @@ export interface GenerateOptions {
 export async function generateHtml(opts: GenerateOptions): Promise<string> {
   const tierHint =
     opts.tier === 'pro'
-      ? 'РЕЖИМ PRO (Claude Sonnet): добавь плавные микро-анимации, графики/прогресс-бары, богатую интерактивность, фильтрацию и безупречную детализацию карточек.'
+      ? 'РЕЖИМ PRO (Claude Sonnet): добавь SVG-графики, живые расчёты, богатую интерактивность и фильтрацию, но строго БЕЗ тега <style> и уложись до закрывающего </html>!'
       : '';
 
   const messages = [
@@ -47,7 +47,7 @@ export async function generateHtml(opts: GenerateOptions): Promise<string> {
         }
       : {
           role: 'user',
-          content: `Создай рабочее Telegram Mini App в стиле Vercel v0 (контейнер max-w-[430px] по центру, компактный HTML, все модалки скрыты через hidden, полный рабочий JS до </html>). ${tierHint}\nЗадача:\n\n${opts.prompt}`,
+          content: `Создай рабочее Telegram Mini App в стиле Vercel v0 (контейнер max-w-[430px] по центру, компактный HTML без <style>, все модалки скрыты через hidden, полный рабочий JS до </html>). ${tierHint}\nЗадача:\n\n${opts.prompt}`,
         },
   ];
 
@@ -134,6 +134,17 @@ function extractHtml(content: string): string {
   }
   const idx = html.toLowerCase().indexOf('<!doctype html');
   if (idx > 0) html = html.slice(idx);
+
+  // Удаляем дублирующие скрипты tailwind от модели, так как TG_SHIM уже подключает Tailwind
+  html = html.replace(/<script[^>]*tailwindcss\.com[^>]*><\/script>/gi, '');
+
+  // Если ответ оборвался внутри незакрытого тега <style>, аккуратно закрываем его
+  const lastStyleOpen = html.toLowerCase().lastIndexOf('<style');
+  const lastStyleClose = html.toLowerCase().lastIndexOf('</style>');
+  if (lastStyleOpen > lastStyleClose) {
+    html += '\n</style>';
+  }
+
   if (!html.toLowerCase().includes('</html>')) {
     html += '\n</script></body></html>';
   }
