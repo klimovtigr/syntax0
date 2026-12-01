@@ -1,7 +1,4 @@
 import { useEffect, useState } from 'react';
-import { Loader2, AlertCircle } from 'lucide-react';
-import { fetchApp } from '@/lib/supabase';
-import { initTelegram } from '@/lib/telegram';
 
 export function PublishedAppView({ slug }: { slug: string }) {
   const [html, setHtml] = useState<string | null>(null);
@@ -9,18 +6,31 @@ export function PublishedAppView({ slug }: { slug: string }) {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    initTelegram();
+    try {
+      const tg = (window as unknown as { Telegram?: { WebApp?: { ready?: () => void; expand?: () => void } } }).Telegram?.WebApp;
+      tg?.ready?.();
+      tg?.expand?.();
+    } catch {
+      // ignore outside telegram
+    }
+
     let cancelled = false;
     (async () => {
       try {
-        const htmlCode = await fetchApp(slug);
+        const res = await fetch(`/api/apps?slug=${encodeURIComponent(slug)}`);
+        if (!res.ok) {
+          throw new Error(`Ошибка сервера (${res.status})`);
+        }
+        const data = await res.json();
         if (cancelled) return;
-        if (!htmlCode) {
+
+        if (!data?.html) {
           setError('Приложение не найдено');
           setLoading(false);
           return;
         }
-        setHtml(htmlCode);
+
+        setHtml(String(data.html));
         setLoading(false);
       } catch (e) {
         if (cancelled) return;
@@ -28,6 +38,7 @@ export function PublishedAppView({ slug }: { slug: string }) {
         setLoading(false);
       }
     })();
+
     return () => {
       cancelled = true;
     };
@@ -36,7 +47,7 @@ export function PublishedAppView({ slug }: { slug: string }) {
   if (loading) {
     return (
       <div className="fixed inset-0 bg-[#09090B] flex flex-col items-center justify-center gap-3">
-        <Loader2 size={28} className="text-sky-400 spin" />
+        <div className="w-7 h-7 border-2 border-sky-400 border-t-transparent rounded-full animate-spin" />
         <p className="font-mono text-xs text-zinc-500">Загрузка приложения...</p>
       </div>
     );
@@ -45,7 +56,9 @@ export function PublishedAppView({ slug }: { slug: string }) {
   if (error) {
     return (
       <div className="fixed inset-0 bg-[#09090B] flex flex-col items-center justify-center gap-3 p-6 text-center">
-        <AlertCircle size={32} className="text-rose-400" />
+        <div className="w-10 h-10 rounded-full bg-rose-500/10 border border-rose-500/30 flex items-center justify-center text-rose-400 font-bold">
+          !
+        </div>
         <p className="text-sm text-rose-300 font-mono">{error}</p>
       </div>
     );
@@ -55,8 +68,7 @@ export function PublishedAppView({ slug }: { slug: string }) {
     <iframe
       srcDoc={html ?? ''}
       title="app"
-      className="fixed inset-0 border-0"
-      style={{ width: '100vw', height: '100vh' }}
+      className="fixed inset-0 border-0 w-screen h-screen"
       sandbox="allow-scripts allow-same-origin allow-forms"
     />
   );
