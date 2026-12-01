@@ -4,18 +4,19 @@ const SYSTEM_PROMPT = `Ты — senior frontend-разработчик уров�
 
 КРИТИЧЕСКИЕ ПРАВИЛА:
 1. Верни ТОЛЬКО чистый HTML5 от <!DOCTYPE html> до </html>. Без markdown.
-2. КОМПАКТНОСТЬ И ЗАВЕРШЁННОСТЬ: Пиши максимально лаконичный код, чтобы весь <script> гарантированно поместился и закрылся тегом </script></body></html>. Генерируй повторяющиеся списки и сетки динамически через JavaScript!
+2. КОМПАКТНОСТЬ И ЗАВЕРШЁННОСТЬ: Пиши лаконичный код, чтобы весь <script> гарантированно поместился и закрылся тегом </script></body></html>. Генерируй повторяющиеся списки и сетки динамически через JavaScript!
 3. ДИЗАЙН VERCEL v0:
-   - Подключи <script src="https://tailwindcss.com"></script> и шрифт Inter.
+   - Используй классы Tailwind CSS.
    - Фон #09090B, контейнер max-w-[430px] mx-auto min-h-screen bg-[#09090B] border-x border-zinc-800/80 flex flex-col relative pb-24 text-zinc-100.
    - Карточки bg-[#121216] border border-white/10 rounded-2xl, нижняя стеклянная навигация backdrop-blur-xl bg-zinc-950/90 border-t border-white/10.
-   - Иконки делай короткими inline <svg width="18" height="18" ...> или эмодзи.
+   - Все модальные окна по умолчанию ОБЯЗАТЕЛЬНО скрыты классом hidden!
 4. 100% РАБОЧИЕ КНОПКИ:
    - Весь JavaScript размещай строго в одном теге <script> перед </body>.
-   - Используй простые onclick или document.addEventListener('click', ...), инициализируй данные при загрузке страницы (DOMContentLoaded) и сохраняй изменения в localStorage.
+   - Используй onclick или document.addEventListener('click', ...), инициализируй данные при загрузке страницы (DOMContentLoaded) и сохраняй изменения в localStorage.
    - Весь интерфейс и тестовые данные на русском языке.`;
 
-const TG_SHIM = `<script>
+const TG_SHIM = `<script src="https://tailwindcss.com"></script>
+<script>
 (function(){
   var f=function(){};
   var h={impactOccurred:f,notificationOccurred:f,selectionChanged:f};
@@ -40,7 +41,7 @@ export async function generateHtml(opts: GenerateOptions): Promise<string> {
         }
       : {
           role: 'user',
-          content: `Создай рабочее Telegram Mini App в стиле Vercel v0 (контейнер max-w-[430px] по центру, компактный HTML, полный рабочий JS до </html>) по задаче:\n\n${opts.prompt}`,
+          content: `Создай рабочее Telegram Mini App в стиле Vercel v0 (контейнер max-w-[430px] по центру, компактный HTML, все модалки скрыты через hidden, полный рабочий JS до </html>) по задаче:\n\n${opts.prompt}`,
         },
   ];
 
