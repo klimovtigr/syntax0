@@ -1,4 +1,4 @@
-const TOKEN = '9009636596:AAEVi6OGFIRMT5RPefYs20VWSn_tVPHbKiM';
+const TOKEN = '9009636596:AAEo_TyZgAE3QwC1Gpo9kt5ZEE-24RY30og';
 
 export default async function handler(req, res) {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -38,7 +38,7 @@ export default async function handler(req, res) {
         parse_mode: 'HTML',
         reply_markup: {
           inline_keyboard: [
-            [{ text: 'Создать проект 🚀', web_app: { url: 'https://syntax0.vercel.app' } }],
+            [{ text: 'Создать проект 🚀', web_app: { url: 'https://vercel.app' } }],
             [{ text: 'Акции и Новости 🔔', url: 'https://t.me' }],
             [{ text: 'Помощь ⚙️', url: 'https://t.me' }],
           ],
