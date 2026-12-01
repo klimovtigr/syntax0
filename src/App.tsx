@@ -181,11 +181,12 @@ function LinkBox({ url, copied, onCopy, onClose }: { url: string; copied: boolea
         <div className="flex justify-between font-bold text-sm text-emerald-400"><span>Ссылка готова</span><button onClick={onClose}><X size={16} /></button></div>
         <div className="p-3 rounded-xl bg-zinc-900 border border-white/10 font-mono text-xs text-sky-400 break-all select-text">{url}</div>
         <div className="flex gap-2">
-{copied ?  : }{copied ? 'Скопировано' : 'Копировать'}
-Открыть
-
-
-
-);
+          <button onClick={onCopy} className="flex-1 py-2 rounded-xl bg-zinc-900 border border-white/10 text-xs font-semibold flex items-center justify-center gap-1">{copied ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}<span>{copied ? 'Скопировано' : 'Копировать'}</span></button>
+          <a href={url} target="_blank" rel="noopener noreferrer" className="flex-1 py-2 rounded-xl bg-sky-500 text-zinc-950 text-xs font-bold flex items-center justify-center gap-1"><ExternalLink size={14} /><span>Открыть</span></a>
+        </div>
+      </div>
+    </div>
+  );
 }
+
 export default App;
