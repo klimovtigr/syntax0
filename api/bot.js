@@ -3,13 +3,12 @@ const TOKEN = '9009636596:AAEVi6OGFIRMT5RPefYs20VWSn_tVPHbKiM';
 export default async function handler(req, res) {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   try {
-    const tgBase = ['https://telegram.org', 'bot' + TOKEN].join('/');
+    const tgBase = 'https://telegram.org' + TOKEN.trim();
 
     if (req.method === 'GET') {
       const r = await fetch(tgBase + '/setWebhook?url=https://vercel.app');
-      const data = await r.json();
-      const info = await (await fetch(tgBase + '/getWebhookInfo')).json();
-      return res.status(200).json({ setWebhook: data, info });
+      const raw = await r.text();
+      return res.status(200).json({ status: r.status, raw: raw.slice(0, 300) });
     }
 
     if (req.method !== 'POST') return res.status(200).json({ ok: true });
@@ -23,7 +22,7 @@ export default async function handler(req, res) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
-      return r.json();
+      return r.text();
     };
 
     if (message && message.text && message.text.indexOf('/start') === 0) {
@@ -39,7 +38,7 @@ export default async function handler(req, res) {
         parse_mode: 'HTML',
         reply_markup: {
           inline_keyboard: [
-            [{ text: 'Создать проект 🚀', web_app: { url: 'https://vercel.app' } }],
+            [{ text: 'Создать проект 🚀', web_app: { url: 'https://syntax0.vercel.app' } }],
             [{ text: 'Акции и Новости 🔔', url: 'https://t.me' }],
             [{ text: 'Помощь ⚙️', url: 'https://t.me' }],
           ],
