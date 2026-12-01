@@ -5,17 +5,19 @@ export default async function handler(req, res) {
   try {
     const host = ['api', 'telegram', 'org'].join('.');
     const tgBase = 'https://' + host + '/bot' + TOKEN.trim();
-    const myHook = 'https://' + ['syntax0', 'vercel', 'app'].join('.') + '/api/bot';
     const appUrl = 'https://' + ['syntax0', 'vercel', 'app'].join('.');
+    const myHook = appUrl + '/api/bot';
 
     if (req.method === 'GET') {
-      const r = await fetch(tgBase + '/setWebhook?url=' + encodeURIComponent(myHook) + '&drop_pending_updates=true');
+      const r = await fetch(
+        tgBase + '/setWebhook?url=' + encodeURIComponent(myHook) + '&drop_pending_updates=true'
+      );
       const data = await r.json();
       return res.status(200).json(data);
     }
 
     if (req.method !== 'POST') return res.status(200).json({ ok: true });
-    const body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
+    const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {};
     const message = body.message;
     const callback_query = body.callback_query;
 
