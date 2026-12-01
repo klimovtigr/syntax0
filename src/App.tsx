@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Sparkles, Send, Play, Globe, Code2, X, Copy, Check,
-  ExternalLink, Rocket, Zap, User, Ticket, Star
+  ExternalLink, Rocket, Zap, User, Ticket, Star, Plus, FolderOpen
 } from 'lucide-react';
 import { generateHtml, enhancePrompt } from './lib/openrouter';
 import { generateSlug, publishApp } from './lib/supabase';
@@ -9,6 +9,7 @@ import { PublishedAppView } from './components/PublishedAppView';
 
 interface Version { id: number; prompt: string; html: string; }
 interface ChatItem { role: 'user' | 'assistant'; text: string; versionId?: number; }
+interface Project { id: string; title: string; updatedAt: string; messages: ChatItem[]; versions: Version[]; }
 
 function getTgUser() {
   try {
@@ -39,6 +40,13 @@ export function App() {
     const saved = localStorage.getItem('s0_credits');
     return saved !== null ? Number(saved) : 2;
   });
+
+  const [projects, setProjects] = useState<Project[]>(() => {
+    try { return JSON.parse(localStorage.getItem('s0_projects') || '[]'); } catch { return []; }
+  });
+  const [projectId, setProjectId] = useState<string>(() => 'p-' + Date.now());
+  const [projectsOpen, setProjectsOpen] = useState(false);
+
   const [payOpen, setPayOpen] = useState(false);
   const [promo, setPromo] = useState('');
   const [promoMsg, setPromoMsg] = useState('');
@@ -62,6 +70,46 @@ export function App() {
   useEffect(() => { localStorage.setItem('s0_credits', String(credits)); }, [credits]);
   useEffect(() => { chatEndRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages, loading]);
 
+  useEffect(() => {
+    if (versions.length === 0 && messages.length === 0) return;
+    setProjects((prev) => {
+      const title = (versions[0]?.prompt || messages[0]?.text || 'Новый проект').slice(0, 36);
+      const updated: Project = {
+        id: projectId,
+        title,
+        updatedAt: new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }),
+        messages,
+        versions,
+      };
+      const exists = prev.some((p) => p.id === projectId);
+      const next = exists ? prev.map((p) => (p.id === projectId ? updated : p)) : [updated, ...prev];
+      try { localStorage.setItem('s0_projects', JSON.stringify(next)); } catch { /* ignore */ }
+      return next;
+    });
+  }, [projectId, messages, versions]);
+
+  const startNewProject = () => {
+    if (loading) return;
+    setProjectId('p-' + Date.now());
+    setMessages([]);
+    setVersions([]);
+    setActiveId(null);
+    setPrompt('');
+    setError('');
+    setPreviewMode(false);
+    setProjectsOpen(false);
+  };
+
+  const openProject = (p: Project) => {
+    if (loading) return;
+    setProjectId(p.id);
+    setMessages(p.messages);
+    setVersions(p.versions);
+    setActiveId(p.versions.at(-1)?.id || null);
+    setError('');
+    setPreviewMode(false);
+    setProjectsOpen(false);
+  };
   const handleEnhance = async () => {
     if (!prompt.trim() || enhancing || loading) return;
     setEnhancing(true);
@@ -119,6 +167,7 @@ export function App() {
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
+
   if (previewMode && activeVersion) {
     return (
       <div className="fixed inset-0 z-50 bg-[#09090B] flex flex-col">
@@ -160,10 +209,17 @@ export function App() {
 
   return (
     <div className="h-[100dvh] bg-[#09090B] text-zinc-100 flex flex-col overflow-hidden">
-      <header className="shrink-0 h-13 px-4 border-b border-white/10 bg-zinc-950/90 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-lg bg-sky-500/20 border border-sky-400/40 flex items-center justify-center font-bold text-xs text-sky-400">S0</div>
-          <span className="font-bold text-sm tracking-tight">Syntax0</span>
+      <header className="shrink-0 h-13 px-3 border-b border-white/10 bg-zinc-950/90 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 overflow-x-auto">
+          <div className="w-7 h-7 shrink-0 rounded-lg bg-sky-500/20 border border-sky-400/40 flex items-center justify-center font-bold text-xs text-sky-400">S0</div>
+          <button onClick={startNewProject} className="shrink-0 px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/30 text-xs font-semibold text-sky-400 flex items-center gap-1">
+            <Plus size={13} /><span>Новый проект</span>
+          </button>
+          {projects.length > 0 && (
+            <button onClick={() => setProjectsOpen(true)} className="shrink-0 px-2 py-1 rounded-lg bg-zinc-900 border border-white/10 text-xs text-zinc-300 flex items-center gap-1">
+              <FolderOpen size={13} /><span className="font-mono">{projects.length}</span>
+            </button>
+          )}
           {versions.length > 0 && (
             <div className="flex items-center gap-1 ml-1">
               {versions.map((v) => (
@@ -174,8 +230,8 @@ export function App() {
             </div>
           )}
         </div>
-        <div className="flex items-center gap-2">
-          <div className="px-2.5 py-1 rounded-full bg-zinc-900 border border-white/10 text-[11px] font-mono text-zinc-300 flex items-center gap-1">
+        <div className="shrink-0 flex items-center gap-1.5">
+          <div className="hidden sm:flex px-2.5 py-1 rounded-full bg-zinc-900 border border-white/10 text-[11px] font-mono text-zinc-300 items-center gap-1">
             <User size={12} className="text-sky-400" /><span>{tgUser}</span>
           </div>
           <button onClick={() => { setPromoMsg(''); setPayOpen(true); }} className="px-2.5 py-1 rounded-full bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-xs font-mono text-zinc-200 flex items-center gap-1">
@@ -188,7 +244,7 @@ export function App() {
           {messages.length === 0 && (
             <div className="pt-16 text-center space-y-2">
               <Sparkles className="mx-auto text-sky-400" size={28} />
-              <h1 className="text-lg font-bold">Что соберём сегодня?</h1>
+              <h1 className="text-lg font-bold">Новый проект</h1>
               <p className="text-xs text-zinc-400">Опиши идею — создам Mini App с версиями и публикацией по ссылке.</p>
             </div>
           )}
@@ -237,6 +293,28 @@ export function App() {
           <button onClick={handleSend} disabled={!prompt.trim() || loading} className="p-2 rounded-xl bg-sky-500 text-zinc-950 font-bold disabled:opacity-40"><Send size={16} /></button>
         </div>
       </footer>
+
+      {projectsOpen && (
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm rounded-2xl bg-zinc-950 border border-white/10 p-5 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="font-bold text-sm">Мои проекты ({projects.length})</span>
+              <button onClick={() => setProjectsOpen(false)} className="text-zinc-400"><X size={16} /></button>
+            </div>
+            <div className="max-h-72 overflow-y-auto space-y-2">
+              {projects.map((p) => (
+                <button key={p.id} onClick={() => openProject(p)} className={`w-full p-3 rounded-xl border text-left flex items-center justify-between text-xs ${p.id === projectId ? 'bg-sky-500/15 border-sky-400/40' : 'bg-zinc-900 border-white/10 hover:bg-zinc-800'}`}>
+                  <span className="font-medium text-zinc-100 truncate pr-2">{p.title}</span>
+                  <span className="font-mono text-[11px] text-zinc-400 shrink-0">v{p.versions.length} • {p.updatedAt}</span>
+                </button>
+              ))}
+            </div>
+            <button onClick={startNewProject} className="w-full py-2.5 rounded-xl bg-sky-500 text-zinc-950 text-xs font-bold flex items-center justify-center gap-1.5">
+              <Plus size={14} /><span>Создать новый проект</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {payOpen && (
         <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
