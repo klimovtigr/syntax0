@@ -3,9 +3,10 @@ const TOKEN = '9009636596:AAEo_TyZgAE3QwC1Gpo9kt5ZEE-24RY30og';
 export default async function handler(req, res) {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   try {
-    const host = ['api', 'telegram', 'org'].join('.');
-    const tgBase = 'https://' + host + '/bot' + TOKEN.trim();
+    const tgHost = ['api', 'telegram', 'org'].join('.');
+    const tgBase = 'https://' + tgHost + '/bot' + TOKEN.trim();
     const appUrl = 'https://' + ['syntax0', 'vercel', 'app'].join('.');
+    const tgLink = 'https://' + ['t', 'me'].join('.') + '/';
     const myHook = appUrl + '/api/bot';
 
     if (req.method === 'GET') {
@@ -43,8 +44,8 @@ export default async function handler(req, res) {
         reply_markup: {
           inline_keyboard: [
             [{ text: 'Создать проект 🚀', web_app: { url: appUrl } }],
-            [{ text: 'Акции и Новости 🔔', url: 'https://t.me' }],
-            [{ text: 'Помощь ⚙️', url: 'https://t.me' }],
+            [{ text: 'Акции и Новости 🔔', url: tgLink + 'Syntax0_Channel' }],
+            [{ text: 'Помощь ⚙️', url: tgLink + 'Syntax0_help' }],
           ],
         },
       });
