@@ -47,11 +47,11 @@ export function App() {
   const [promoInput, setPromoInput] = useState('');
   const [promoMsg, setPromoMsg] = useState('');
   const [promoLoading, setPromoLoading] = useState(false);
-
   const [publishing, setPublishing] = useState(false);
   const [publishedUrl, setPublishedUrl] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
+
   const activeVersion = useMemo(
     () => versions.find((v) => v.id === activeId) || versions.at(-1) || null,
     [versions, activeId]
@@ -88,7 +88,6 @@ export function App() {
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, loading]);
-
   async function syncUser(payload: { telegram_id?: number; email?: string; username?: string }) {
     setAuthLoading(true);
     setAuthError('');
@@ -111,6 +110,7 @@ export function App() {
       setAuthLoading(false);
     }
   }
+
   async function handleSendOtp(e: React.FormEvent) {
     e.preventDefault();
     const clean = emailInput.trim().toLowerCase();
@@ -135,7 +135,6 @@ export function App() {
       setOtpLoading(false);
     }
   }
-
   async function handleVerifyOtp(e: React.FormEvent) {
     e.preventDefault();
     const clean = emailInput.trim().toLowerCase();
@@ -219,7 +218,6 @@ export function App() {
       setEnhancing(false);
     }
   }
-
   async function handleGenerate(e?: React.FormEvent) {
     e?.preventDefault();
     const text = prompt.trim();
@@ -261,6 +259,7 @@ export function App() {
       setLoading(false);
     }
   }
+
   async function handleRedeemPromo(e: React.FormEvent) {
     e.preventDefault();
     if (!promoInput.trim() || promoLoading || !profile) return;
@@ -286,7 +285,6 @@ export function App() {
       setPromoLoading(false);
     }
   }
-
   async function handlePublish() {
     if (!activeVersion || publishing) return;
     setPublishing(true);
@@ -421,7 +419,6 @@ export function App() {
             <div ref={chatEndRef} />
           </div>
         )}
-
         {tab === 'preview' && activeVersion && (
           <div className="flex-1 flex flex-col">
             <div className="px-4 py-2 bg-zinc-900/80 border-b border-white/10 flex items-center justify-between gap-2">
@@ -483,52 +480,62 @@ export function App() {
           <div className="w-full max-w-md bg-[#121216] border border-white/10 rounded-3xl p-5 space-y-4">
             <div className="flex justify-between items-center">
               <div>
-Баланс: ⚡ {profile.std_credits} · 💎 {profile.pro_credits || 0}
-ID: {profile.account_key}
+                <h2 className="font-bold text-base">Баланс: ⚡ {profile.std_credits} · 💎 {profile.pro_credits || 0}</h2>
+                <div className="text-[11px] text-zinc-500 font-mono">ID: {profile.account_key}</div>
+              </div>
+              <button onClick={() => { setShowBilling(false); setPromoMsg(''); }} className="text-zinc-400 px-2">✕</button>
+            </div>
 
-<button onClick={() => { setShowBilling(false); setPromoMsg(''); }} className="text-zinc-400 px-2">✕
-<input type="text" value={promoInput} onChange={(e) => setPromoInput(e.target.value)} placeholder="Введи промокод" className="flex-1 px-3 py-2 rounded-xl bg-zinc-950 border border-white/10 text-sm uppercase" />
-<button type="submit" disabled={promoLoading || !promoInput.trim()} className="px-4 py-2 rounded-xl bg-sky-500 text-zinc-950 font-semibold text-xs">
-{promoLoading ? '...' : 'Ввести'}
+            <form onSubmit={handleRedeemPromo} className="space-y-2">
+              <div className="flex gap-2">
+                <input type="text" value={promoInput} onChange={(e) => setPromoInput(e.target.value)} placeholder="Введи промокод" className="flex-1 px-3 py-2 rounded-xl bg-zinc-950 border border-white/10 text-sm uppercase" />
+                <button type="submit" disabled={promoLoading || !promoInput.trim()} className="px-4 py-2 rounded-xl bg-sky-500 text-zinc-950 font-semibold text-xs">
+                  {promoLoading ? '...' : 'Ввести'}
+                </button>
+              </div>
+              {promoMsg && <div className="text-xs">{promoMsg}</div>}
+            </form>
 
+            <div className="flex gap-1 bg-zinc-950 p-1 rounded-xl border border-white/5">
+              <button type="button" onClick={() => setPayTab('stars')} className={`flex-1 py-1.5 rounded-lg text-xs font-semibold ${payTab === 'stars' ? 'bg-sky-500 text-zinc-950' : 'text-zinc-400'}`}>
+                ⭐ Telegram Stars (Авто)
+              </button>
+              <button type="button" onClick={() => setPayTab('card')} className={`flex-1 py-1.5 rounded-lg text-xs font-semibold ${payTab === 'card' ? 'bg-sky-500 text-zinc-950' : 'text-zinc-400'}`}>
+                💳 Переводом (РФ)
+              </button>
+            </div>
 
-{promoMsg && {promoMsg}}
-<button type="button" onClick={() => setPayTab('stars')} className={flex-1 py-1.5 rounded-lg text-xs font-semibold ${payTab === 'stars' ? 'bg-sky-500 text-zinc-950' : 'text-zinc-400'}}>
-⭐ Telegram Stars (Авто)
-
-<button type="button" onClick={() => setPayTab('card')} className={flex-1 py-1.5 rounded-lg text-xs font-semibold ${payTab === 'card' ? 'bg-sky-500 text-zinc-950' : 'text-zinc-400'}}>
-💳 Переводом (РФ)
-
-{payTab === 'stars' ? (
-
-<button type="button" disabled={payingPkg !== null} onClick={() => handleBuyStars('std15')} className="p-3 rounded-2xl bg-zinc-950 hover:bg-zinc-900 border border-white/10 text-left">
-⚡ 15 Базовых
-{payingPkg === 'std15' ? 'Счёт...' : '150 Stars ⭐'}
-
-<button type="button" disabled={payingPkg !== null} onClick={() => handleBuyStars('pro10')} className="p-3 rounded-2xl bg-zinc-950 hover:bg-zinc-900 border border-violet-400/30 text-left">
-💎 10 Pro (Sonnet)
-{payingPkg === 'pro10' ? 'Счёт...' : '250 Stars ⭐'}
-
-
-) : (
-
-
-Озон Банк · Клим А.
-<button type="button" onClick={() => copyText('2204321140764010')} className="px-2 py-0.5 rounded bg-zinc-800 text-sky-400 font-semibold">
-{copied ? 'Скопировано ✓' : 'Копия карты'}
-
-
-2204 3211 4076 4010
-Тарифы: 290 ₽ (15 Базовых) или 490 ₽ (10 Pro). После перевода отправь чек менеджеру:
-<button type="button" onClick={() => openSupport(Оплатил переводом. Мой аккаунт: ${profile.account_key})} className="w-full py-2.5 rounded-xl bg-sky-500 text-zinc-950 font-semibold text-xs">
-Отправить чек менеджеру →
-
-
-)}
-
-
-)}
-
-);
+            {payTab === 'stars' ? (
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" disabled={payingPkg !== null} onClick={() => handleBuyStars('std15')} className="p-3 rounded-2xl bg-zinc-950 hover:bg-zinc-900 border border-white/10 text-left">
+                  <div className="font-bold text-sm">⚡ 15 Базовых</div>
+                  <div className="text-xs text-sky-400 mt-0.5">{payingPkg === 'std15' ? 'Счёт...' : '150 Stars ⭐'}</div>
+                </button>
+                <button type="button" disabled={payingPkg !== null} onClick={() => handleBuyStars('pro10')} className="p-3 rounded-2xl bg-zinc-950 hover:bg-zinc-900 border border-violet-400/30 text-left">
+                  <div className="font-bold text-sm">💎 10 Pro (Sonnet)</div>
+                  <div className="text-xs text-violet-400 mt-0.5">{payingPkg === 'pro10' ? 'Счёт...' : '250 Stars ⭐'}</div>
+                </button>
+              </div>
+            ) : (
+              <div className="p-3.5 rounded-2xl bg-zinc-950 border border-white/10 space-y-2.5 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-zinc-400">Озон Банк · Клим А.</span>
+                  <button type="button" onClick={() => copyText('2204321140764010')} className="px-2 py-0.5 rounded bg-zinc-800 text-sky-400 font-semibold">
+                    {copied ? 'Скопировано ✓' : 'Копия карты'}
+                  </button>
+                </div>
+                <div className="font-mono text-sm text-white tracking-wider">2204 3211 4076 4010</div>
+                <div className="text-zinc-400">Тарифы: <strong className="text-white">290 ₽</strong> (15 Базовых) или <strong className="text-white">490 ₽</strong> (10 Pro). После перевода отправь чек менеджеру:</div>
+                <button type="button" onClick={() => openSupport(`Оплатил переводом. Мой аккаунт: ${profile.account_key}`)} className="w-full py-2.5 rounded-xl bg-sky-500 text-zinc-950 font-semibold text-xs">
+                  Отправить чек менеджеру →
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }
+
 export default App;
