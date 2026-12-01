@@ -46,7 +46,6 @@ export function App() {
   const [publishedUrl, setPublishedUrl] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
-
   const activeVersion = useMemo(
     () => versions.find((v) => v.id === activeId) || versions.at(-1) || null,
     [versions, activeId]
@@ -66,6 +65,7 @@ export function App() {
       setAuthLoading(false);
     }
   }, []);
+
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, loading]);
@@ -93,7 +93,6 @@ export function App() {
       setAuthLoading(false);
     }
   }
-
   function handleEmailLogin(e: React.FormEvent) {
     e.preventDefault();
     const clean = emailInput.trim().toLowerCase();
@@ -129,6 +128,7 @@ export function App() {
       setEnhancing(false);
     }
   }
+
   async function handleGenerate(e?: React.FormEvent) {
     e?.preventDefault();
     const text = prompt.trim();
@@ -170,7 +170,6 @@ export function App() {
       setLoading(false);
     }
   }
-
   async function handleRedeemPromo(e: React.FormEvent) {
     e.preventDefault();
     if (!promoInput.trim() || promoLoading || !profile) return;
@@ -196,6 +195,7 @@ export function App() {
       setPromoLoading(false);
     }
   }
+
   async function handlePublish() {
     if (!activeVersion || publishing) return;
     setPublishing(true);
@@ -238,7 +238,6 @@ export function App() {
       </div>
     );
   }
-
   const isPro = tier === 'pro';
 
   return (
@@ -266,6 +265,7 @@ export function App() {
           )}
         </div>
       </header>
+
       {versions.length > 0 && (
         <div className="relative z-10 px-4 py-2 bg-zinc-950/60 border-b border-white/5 flex items-center justify-between gap-2">
           <div className="flex gap-1 bg-zinc-900 p-1 rounded-xl">
@@ -314,7 +314,6 @@ export function App() {
             <div ref={chatEndRef} />
           </div>
         )}
-
         {tab === 'preview' && activeVersion && (
           <div className="flex-1 flex flex-col">
             <div className="px-4 py-2 bg-zinc-900/80 border-b border-white/10 flex items-center justify-between gap-2">
@@ -398,8 +397,10 @@ export function App() {
               </button>
             </div>
           </div>
-)}
-
-);
+        </div>
+      )}
+    </div>
+  );
 }
+
 export default App;
