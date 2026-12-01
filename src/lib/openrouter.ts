@@ -44,7 +44,7 @@ export async function generateHtml(opts: GenerateOptions): Promise<string> {
         },
   ];
 
-  const data = await callApi(messages, 0.6, 8192);
+  const data = await callApi(messages, 0.6, 16384);
   const content: string = data?.choices?.[0]?.message?.content ?? '';
   if (!content) throw new Error('Пустой ответ от модели');
   return extractHtml(content);
