@@ -1,0 +1,18 @@
+{
+  "name": "Syntax0 — AI Mini Apps Builder",
+  "short_name": "Syntax0",
+  "description": "Создавай Telegram Mini Apps из одного промпта за 30 секунд",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#09090B",
+  "theme_color": "#09090B",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
