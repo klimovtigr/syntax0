@@ -9,25 +9,40 @@ export default async function handler(req, res) {
   try {
     const { messages, temperature, max_tokens } = req.body || {};
     const apiUrl = ['https://polza.ai', 'api', 'v1', 'chat', 'completions'].join('/');
+    const isEnhance = typeof max_tokens === 'number' && max_tokens <= 1000;
 
-    const resp = await fetch(apiUrl, {
-      method: 'POST',
-      headers: {
-        Authorization: 'Bearer pza_Gb9pSYqWL2k8nvYB3rB26oxCmNLmBW3V',
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: 'deepseek/deepseek-chat',
-        messages: messages || [],
-        temperature: typeof temperature === 'number' ? temperature : 0.5,
-        max_tokens: typeof max_tokens === 'number' ? max_tokens : 16384,
-        stream: true,
-      }),
-    });
+    const candidateModels = isEnhance
+      ? ['deepseek/deepseek-chat']
+      : ['anthropic/claude-sonnet-4', 'anthropic/claude-sonnet-5', 'anthropic/claude-3.7-sonnet'];
 
-    if (!resp.ok) {
-      const errText = await resp.text();
-      return res.status(resp.status).send(errText);
+    let resp = null;
+    let lastErr = '';
+
+    for (const model of candidateModels) {
+      const attempt = await fetch(apiUrl, {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer pza_Gb9pSYqWL2k8nvYB3rB26oxCmNLmBW3V',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model,
+          messages: messages || [],
+          temperature: typeof temperature === 'number' ? temperature : 0.5,
+          max_tokens: typeof max_tokens === 'number' ? max_tokens : 16384,
+          stream: true,
+        }),
+      });
+
+      if (attempt.ok) {
+        resp = attempt;
+        break;
+      }
+      lastErr = await attempt.text();
+    }
+
+    if (!resp) {
+      return res.status(502).send(lastErr || 'Claude models unavailable');
     }
 
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
