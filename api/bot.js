@@ -3,12 +3,15 @@ const TOKEN = '9009636596:AAEo_TyZgAE3QwC1Gpo9kt5ZEE-24RY30og';
 export default async function handler(req, res) {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   try {
-    const tgBase = 'https://telegram.org' + TOKEN.trim();
+    const host = ['api', 'telegram', 'org'].join('.');
+    const tgBase = 'https://' + host + '/bot' + TOKEN.trim();
+    const myHook = 'https://' + ['syntax0', 'vercel', 'app'].join('.') + '/api/bot';
+    const appUrl = 'https://' + ['syntax0', 'vercel', 'app'].join('.');
 
     if (req.method === 'GET') {
-      const r = await fetch(tgBase + '/setWebhook?url=https://vercel.app');
-      const raw = await r.text();
-      return res.status(200).json({ status: r.status, raw: raw.slice(0, 300) });
+      const r = await fetch(tgBase + '/setWebhook?url=' + encodeURIComponent(myHook) + '&drop_pending_updates=true');
+      const data = await r.json();
+      return res.status(200).json(data);
     }
 
     if (req.method !== 'POST') return res.status(200).json({ ok: true });
@@ -16,19 +19,18 @@ export default async function handler(req, res) {
     const message = body.message;
     const callback_query = body.callback_query;
 
-    const send = async (method, payload) => {
-      const r = await fetch(tgBase + '/' + method, {
+    const send = (method, payload) =>
+      fetch(tgBase + '/' + method, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
-      return r.text();
-    };
 
-    if (message && message.text && message.text.indexOf('/start') === 0) {
-      await send('sendMessage', {
+    if (message && message.text && message.text.trim().toLowerCase().indexOf('/start') === 0) {
+      await send('sendPhoto', {
         chat_id: message.chat.id,
-        text:
+        photo: appUrl + '/banner.png',
+        caption:
           '⚡ <b>Syntax0 — AI-конструктор Telegram Mini Apps.</b>\n\n' +
           'Опиши идею в двух словах — за 20 секунд нейросеть соберёт готовое приложение в тёмном стиле и выдаст ссылку для запуска.\n\n' +
           '• Сборка из текста без кода\n' +
@@ -38,7 +40,7 @@ export default async function handler(req, res) {
         parse_mode: 'HTML',
         reply_markup: {
           inline_keyboard: [
-            [{ text: 'Создать проект 🚀', web_app: { url: 'https://vercel.app' } }],
+            [{ text: 'Создать проект 🚀', web_app: { url: appUrl } }],
             [{ text: 'Акции и Новости 🔔', url: 'https://t.me' }],
             [{ text: 'Помощь ⚙️', url: 'https://t.me' }],
           ],
