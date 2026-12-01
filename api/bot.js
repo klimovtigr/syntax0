@@ -8,7 +8,8 @@ export default async function handler(req, res) {
     if (req.method === 'GET') {
       const r = await fetch(tgBase + '/setWebhook?url=https://vercel.app');
       const data = await r.json();
-      return res.status(200).json({ step: 'webhook_setup', telegram: data });
+      const info = await (await fetch(tgBase + '/getWebhookInfo')).json();
+      return res.status(200).json({ setWebhook: data, info });
     }
 
     if (req.method !== 'POST') return res.status(200).json({ ok: true });
@@ -16,18 +17,19 @@ export default async function handler(req, res) {
     const message = body.message;
     const callback_query = body.callback_query;
 
-    const send = (method, payload) =>
-      fetch(tgBase + '/' + method, {
+    const send = async (method, payload) => {
+      const r = await fetch(tgBase + '/' + method, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
+      return r.json();
+    };
 
     if (message && message.text && message.text.indexOf('/start') === 0) {
       await send('sendMessage', {
         chat_id: message.chat.id,
         text:
-          '<a href="https://vercel.app">&#8205;</a>' +
           '⚡ <b>Syntax0 — AI-конструктор Telegram Mini Apps.</b>\n\n' +
           'Опиши идею в двух словах — за 20 секунд нейросеть соберёт готовое приложение в тёмном стиле и выдаст ссылку для запуска.\n\n' +
           '• Сборка из текста без кода\n' +
@@ -35,12 +37,6 @@ export default async function handler(req, res) {
           '• Деплой по ссылке в 1 клик\n\n' +
           'Жми кнопку ниже, чтобы создать первое приложение 👇',
         parse_mode: 'HTML',
-        link_preview_options: {
-          is_disabled: false,
-          url: 'https://vercel.app',
-          prefer_large_media: true,
-          show_above_text: true,
-        },
         reply_markup: {
           inline_keyboard: [
             [{ text: 'Создать проект 🚀', web_app: { url: 'https://vercel.app' } }],
