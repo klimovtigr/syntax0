@@ -1,4 +1,4 @@
-const SUPABASE_URL = 'https://iezhxgqbfsgkcphnqxel.supabase.co';
+const SUPABASE_URL = 'https://supabase.co';
 const SUPABASE_KEY = 'sb_publishable_PuYCqjk--W0PIVGSY86uug_t0mwqWiF';
 
 const PROMO_CODES = {
@@ -19,13 +19,11 @@ async function sbFetch(path, options = {}) {
     },
   });
   const text = await resp.text();
-  let data = null;
   try {
-    data = text ? JSON.parse(text) : null;
+    return { ok: resp.ok, status: resp.status, data: text ? JSON.parse(text) : null };
   } catch {
-    data = text;
+    return { ok: resp.ok, status: resp.status, data: text };
   }
-  return { ok: resp.ok, status: resp.status, data };
 }
 
 export default async function handler(req, res) {
@@ -37,9 +35,9 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
   try {
-    const { action, telegram_id, email, code, username, tier, promo } = req.body || {};
+    const { action, telegram_id, email, access_token, username, tier, promo } = req.body || {};
 
-    if (action === 'send_otp') {
+    if (action === 'send_link') {
       const cleanEmail = String(email || '').trim().toLowerCase();
       if (!cleanEmail || !cleanEmail.includes('@')) {
         return res.status(400).json({ error: 'Введи корректный email' });
@@ -55,56 +53,53 @@ export default async function handler(req, res) {
       });
       if (!otpResp.ok) {
         const errData = await otpResp.json().catch(() => ({}));
-        return res.status(400).json({ error: errData?.msg || errData?.error_description || 'Не удалось отправить код на почту' });
+        return res.status(400).json({ error: errData?.msg || errData?.error_description || 'Не удалось отправить письмо' });
       }
       return res.status(200).json({ ok: true });
     }
 
-    if (action === 'verify_otp') {
-      const cleanEmail = String(email || '').trim().toLowerCase();
-      const token = String(code || '').trim();
-      if (!cleanEmail || token.length < 6) {
-        return res.status(400).json({ error: 'Введи 6-значный код из письма' });
-      }
-      const verResp = await fetch(`${SUPABASE_URL}/auth/v1/verify`, {
-        method: 'POST',
+    let verifiedEmail = '';
+    if (action === 'verify_link') {
+      if (!access_token) return res.status(400).json({ error: 'Токен не найден' });
+      const uResp = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
         headers: {
           apikey: SUPABASE_KEY,
-          Authorization: `Bearer ${SUPABASE_KEY}`,
-          'Content-Type': 'application/json',
+          Authorization: `Bearer ${access_token}`,
         },
-        body: JSON.stringify({ email: cleanEmail, token, type: 'email' }),
       });
-      if (!verResp.ok) {
-        return res.status(400).json({ error: 'Неверный или просроченный код' });
+      const uData = await uResp.json().catch(() => ({}));
+      if (!uResp.ok || !uData?.email) {
+        return res.status(401).json({ error: 'Ссылка недействительна или устарела' });
       }
+      verifiedEmail = String(uData.email).trim().toLowerCase();
     }
+
+    const effectiveEmail = verifiedEmail || (email ? String(email).trim().toLowerCase() : '');
 
     let accountKey = '';
     if (telegram_id) {
       accountKey = `tg_${telegram_id}`;
-    } else if (email && typeof email === 'string' && email.includes('@')) {
-      accountKey = `mail_${email.trim().toLowerCase()}`;
+    } else if (effectiveEmail && effectiveEmail.includes('@')) {
+      accountKey = `mail_${effectiveEmail}`;
     } else {
       return res.status(400).json({ error: 'Нужен telegram_id или подтверждённый email' });
     }
 
-    const q = `s0_users?account_key=eq.${encodeURIComponent(accountKey)}&select=*`;
-    const found = await sbFetch(q);
+    const found = await sbFetch(`s0_users?account_key=eq.${encodeURIComponent(accountKey)}&select=*`);
     if (!found.ok) return res.status(500).json({ error: 'Ошибка чтения базы пользователей' });
 
-    let user = Array.isArray(found.data) && found.data.length > 0 ? found.data[0] : null;
+    let user = Array.isArray(found.data) && found.data.length > 0 ? found.data.at(0) : null;
 
     if (!user) {
-      if (!telegram_id && action !== 'verify_otp') {
-        return res.status(401).json({ error: 'Требуется подтверждение email по коду' });
+      if (!telegram_id && action !== 'verify_link') {
+        return res.status(401).json({ error: 'Подтверди почту по ссылке из письма' });
       }
       const created = await sbFetch('s0_users', {
         method: 'POST',
         body: JSON.stringify({
           account_key: accountKey,
           telegram_id: telegram_id ? Number(telegram_id) : null,
-          email: email ? email.trim().toLowerCase() : null,
+          email: effectiveEmail || null,
           username: username || null,
           std_credits: 2,
           pro_credits: 0,
@@ -112,24 +107,22 @@ export default async function handler(req, res) {
         }),
       });
       if (!created.ok) return res.status(500).json({ error: 'Не удалось создать профиль' });
-      user = Array.isArray(created.data) ? created.data[0] : created.data;
+      user = Array.isArray(created.data) ? created.data.at(0) : created.data;
     }
 
-    if (action === 'sync' || action === 'verify_otp') {
+    if (action === 'sync' || action === 'verify_link') {
       return res.status(200).json({ user });
     }
 
     if (action === 'spend') {
       const field = tier === 'pro' ? 'pro_credits' : 'std_credits';
       const current = Number(user[field] || 0);
-      if (current <= 0) {
-        return res.status(402).json({ error: 'Недостаточно генераций на балансе', user });
-      }
+      if (current <= 0) return res.status(402).json({ error: 'Недостаточно генераций', user });
       const updated = await sbFetch(`s0_users?account_key=eq.${encodeURIComponent(accountKey)}`, {
         method: 'PATCH',
         body: JSON.stringify({ [field]: current - 1 }),
       });
-      user = Array.isArray(updated.data) ? updated.data[0] : user;
+      user = Array.isArray(updated.data) ? updated.data.at(0) : user;
       return res.status(200).json({ user });
     }
 
@@ -137,11 +130,8 @@ export default async function handler(req, res) {
       const codeStr = String(promo || '').trim().toUpperCase();
       const reward = PROMO_CODES[codeStr];
       if (!reward) return res.status(400).json({ error: 'Неверный промокод', user });
-
       const used = Array.isArray(user.used_promos) ? user.used_promos : [];
-      if (used.includes(codeStr)) {
-        return res.status(400).json({ error: 'Этот промокод уже активирован', user });
-      }
+      if (used.includes(codeStr)) return res.status(400).json({ error: 'Промокод уже активирован', user });
 
       const updated = await sbFetch(`s0_users?account_key=eq.${encodeURIComponent(accountKey)}`, {
         method: 'PATCH',
@@ -151,7 +141,7 @@ export default async function handler(req, res) {
           used_promos: [...used, codeStr],
         }),
       });
-      user = Array.isArray(updated.data) ? updated.data[0] : user;
+      user = Array.isArray(updated.data) ? updated.data.at(0) : user;
       const bonusText = reward.pro > 0 ? `+${reward.pro} Pro` : `+${reward.std} Базовых`;
       return res.status(200).json({ user, bonus: bonusText });
     }
