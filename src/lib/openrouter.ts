@@ -82,7 +82,7 @@ export async function generateHtml(opts: GenerateOptions): Promise<string> {
         },
   ];
 
-  const maxTok = opts.tier === 'pro' ? 4500 : 3200;
+  const maxTok = opts.tier === 'pro' ? 6500 : 4500;
   const data = await callApi(messages, 0.4, maxTok, opts.tier || 'std');
   const first = Array.isArray(data?.choices) ? data.choices.at(0) : null;
   const content: string = first?.message?.content ?? '';
