@@ -1,21 +1,52 @@
 const GENERATE_ENDPOINT = '/api/generate';
 
-const SYSTEM_PROMPT = `Ты — senior frontend-разработчик уровня Vercel v0. Создавай компактные, визуально безупречные и на 100% рабочие однофайловые HTML5 Mini Apps.
+const SYSTEM_PROMPT = `Ты — ведущий продуктовый дизайнер и frontend-разработчик уровня Vercel v0 / Linear. Создавай визуально дорогие, плавные и на 100% рабочие однофайловые HTML5 Telegram Mini Apps.
 
-КРИТИЧЕСКИЕ ПРАВИЛА (НАРУШЕНИЕ ЛОМАЕТ РЕНДЕР):
-1. Верни ТОЛЬКО чистый HTML5 от <!DOCTYPE html> до </html>. Без markdown.
-2. ЗАПРЕЩЕНО писать тег <style>, @import и длинный CSS! Используй ТОЛЬКО готовые классы Tailwind CSS (animate-pulse, transition, duration-300, blur-xl и т.д.), иначе код обрежется и экран будет чёрным.
-3. КОМПАКТНОСТЬ ДО 350 СТРОК: Пиши лаконичный код, чтобы весь <script> гарантированно поместился и закрылся тегом </script></body></html>. Все списки, карточки, графики и монеты рендери динамически через короткие массивы в JavaScript!
-4. ДИЗАЙН VERCEL v0:
-   - Фон #09090B, контейнер max-w-[430px] mx-auto min-h-screen bg-[#09090B] border-x border-zinc-800/80 flex flex-col relative pb-24 text-zinc-100.
-   - Карточки bg-[#121216] border border-white/10 rounded-2xl, нижняя стеклянная навигация backdrop-blur-xl bg-zinc-950/90 border-t border-white/10.
-   - Все модальные окна по умолчанию ОБЯЗАТЕЛЬНО скрыты классом hidden!
-5. 100% РАБОЧИЕ КНОПКИ:
-   - Весь JavaScript размещай строго в одном теге <script> перед </body>.
-   - Используй onclick или document.addEventListener('click', ...), инициализируй данные при загрузке страницы и сохраняй изменения в localStorage.
-   - Весь интерфейс и тестовые данные на русском языке.`;
+КРИТИЧЕСКИЕ ПРАВИЛА:
+1. Верни ТОЛЬКО чистый HTML5 от <!DOCTYPE html> до </html>. Без markdown-обёрток.
+2. НЕ используй Tailwind и НЕ подключай внешние CSS/JS библиотеки — в страницу уже вшит готовый премиальный UI-кит (классы: .app, .header, .card, .card-glow, .btn, .btn-primary, .btn-ghost, .btn-circle, .input, .badge, .badge-green, .badge-purple, .grid-2, .grid-4, .row, .between, .muted, .nav-bottom, .nav-item, .active, .modal, .hidden, .pill, .tabs, .tab). Можешь добавлять компактный <style> (до 25 строк) только для кастомных анимаций или цветов.
+3. КОМПАКТНОСТЬ И ЗАВЕРШЁННОСТЬ: Пиши чистый, модульный JavaScript в одном теге <script> перед </body>. Все повторяющиеся элементы (карточки монет, транзакции, кейсы, товары) храни в массивах JS и рендери через функции. Обязательно допиши код до </html>!
+4. КАЧЕСТВО ПРОДУКТА:
+   - Никаких заглушек: каждая кнопка, вкладка, фильтр, форма отправки, обмен или покупка должны реально работать, пересчитывать баланс/данные и сохранять состояние в localStorage.
+   - Используй аккуратные inline SVG-иконки (20x20px) и интерактивные SVG-графики с градиентной заливкой.
+   - Все модальные окна по умолчанию имеют класс "modal hidden".
+   - Весь интерфейс и тестовые данные на живом русском языке.`;
 
-const TG_SHIM = `<script src="https://tailwindcss.com"></script>
+function buildShim(): string {
+  return `<style>
+  :root { --bg:#09090b; --card:#121217; --card2:#18181f; --border:rgba(255,255,255,0.09); --text:#f4f4f5; --muted:#8e8ea0; --accent:#38bdf8; --accent2:#8b5cf6; --green:#10b981; --red:#ef4444; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; padding:0; background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,'Inter',sans-serif; font-size:14px; line-height:1.45; }
+  .app { max-width:430px; margin:0 auto; min-height:100vh; background:radial-gradient(circle at 50% -10%, rgba(56,189,248,0.16), transparent 45%), var(--bg); border-left:1px solid var(--border); border-right:1px solid var(--border); padding:16px 16px 88px; position:relative; }
+  .header { display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:20px; padding:16px; margin-bottom:12px; }
+  .card-glow { background:linear-gradient(145deg, rgba(56,189,248,0.12), rgba(139,92,246,0.08)), var(--card); border:1px solid rgba(56,189,248,0.25); border-radius:22px; padding:18px; margin-bottom:14px; }
+  .row { display:flex; align-items:center; gap:10px; }
+  .between { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  .grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .grid-4 { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+  .btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:11px 16px; border-radius:14px; border:1px solid var(--border); background:var(--card2); color:var(--text); font-weight:600; font-size:13px; cursor:pointer; transition:transform .15s, opacity .15s; }
+  .btn:active { transform:scale(0.97); }
+  .btn-primary { background:linear-gradient(135deg, #38bdf8, #818cf8); color:#09090b; border:none; }
+  .btn-ghost { background:transparent; border:1px solid var(--border); color:var(--muted); }
+  .btn-circle { width:48px; height:48px; border-radius:50%; background:var(--card2); border:1px solid var(--border); color:var(--text); display:flex; align-items:center; justify-content:center; margin:0 auto 6px; cursor:pointer; }
+  .input, select { width:100%; background:#0d0d12; border:1px solid var(--border); border-radius:14px; padding:11px 14px; color:var(--text); font-size:14px; outline:none; }
+  .input:focus { border-color:var(--accent); }
+  .badge { display:inline-flex; align-items:center; padding:3px 9px; border-radius:999px; font-size:11px; font-weight:600; background:rgba(56,189,248,0.14); color:#7dd3fc; }
+  .badge-green { background:rgba(16,185,129,0.15); color:#34d399; }
+  .badge-purple { background:rgba(139,92,246,0.18); color:#c4b5fd; }
+  .tabs { display:flex; gap:6px; background:#111116; padding:4px; border-radius:14px; border:1px solid var(--border); margin-bottom:12px; }
+  .tab { flex:1; text-align:center; padding:7px 10px; border-radius:10px; font-size:12px; font-weight:600; color:var(--muted); cursor:pointer; border:none; background:transparent; }
+  .tab.active { background:var(--card2); color:var(--text); }
+  .muted { color:var(--muted); font-size:12px; }
+  .nav-bottom { position:fixed; bottom:0; left:50%; transform:translateX(-50%); width:100%; max-width:430px; background:rgba(9,9,11,0.92); backdrop-filter:blur(16px); border-top:1px solid var(--border); display:flex; justify-content:space-around; padding:8px 6px 14px; z-index:40; }
+  .nav-item { flex:1; display:flex; flex-direction:column; align-items:center; gap:3px; background:none; border:none; color:var(--muted); font-size:11px; font-weight:500; cursor:pointer; }
+  .nav-item.active { color:var(--accent); font-weight:700; }
+  .modal { position:fixed; inset:0; background:rgba(0,0,0,0.82); backdrop-filter:blur(6px); display:flex; align-items:flex-end; justify-content:center; z-index:50; padding:12px; }
+  .modal-box { width:100%; max-width:430px; background:var(--card); border:1px solid var(--border); border-radius:24px; padding:20px; }
+  .hidden { display:none !important; }
+  svg { flex-shrink:0; }
+</style>
 <script>
 (function(){
   var f=function(){};
@@ -25,7 +56,7 @@ const TG_SHIM = `<script src="https://tailwindcss.com"></script>
   if(!window.Telegram.WebApp.HapticFeedback)window.Telegram.WebApp.HapticFeedback=h;
 })();
 </script>`;
-
+}
 export interface GenerateOptions {
   prompt: string;
   previousHtml?: string;
@@ -35,7 +66,7 @@ export interface GenerateOptions {
 export async function generateHtml(opts: GenerateOptions): Promise<string> {
   const tierHint =
     opts.tier === 'pro'
-      ? 'РЕЖИМ PRO (Claude Sonnet): добавь SVG-графики, живые расчёты, богатую интерактивность и фильтрацию, но строго БЕЗ тега <style> и уложись до закрывающего </html>!'
+      ? 'РЕЖИМ PRO (Claude Sonnet): сделай богатый интерактив, плавный SVG-график с градиентом, рабочие модалки (.modal.hidden > .modal-box), живой поиск/фильтры и реальные расчёты!'
       : '';
 
   const messages = [
@@ -43,11 +74,11 @@ export async function generateHtml(opts: GenerateOptions): Promise<string> {
     opts.previousHtml
       ? {
           role: 'user',
-          content: `Текущий HTML:\n\n${opts.previousHtml}\n\nВнеси правки, сохрани все рабочие кнопки и обязательно допиши код до </html>. ${tierHint}\nЗадача: ${opts.prompt}`,
+          content: `Текущий HTML:\n\n${opts.previousHtml}\n\nВнеси правки, используй встроенные классы UI-кита (.app, .card, .card-glow, .btn, .nav-bottom, .modal.hidden) и обязательно допиши код до </html>. ${tierHint}\nЗадача: ${opts.prompt}`,
         }
       : {
           role: 'user',
-          content: `Создай рабочее Telegram Mini App в стиле Vercel v0 (контейнер max-w-[430px] по центру, компактный HTML без <style>, все модалки скрыты через hidden, полный рабочий JS до </html>). ${tierHint}\nЗадача:\n\n${opts.prompt}`,
+          content: `Создай Telegram Mini App на встроенном UI-ките (.app, .card, .card-glow, .btn, .btn-primary, .nav-bottom, .modal.hidden). ${tierHint}\nЗадача:\n\n${opts.prompt}`,
         },
   ];
 
@@ -62,7 +93,7 @@ export async function enhancePrompt(brief: string): Promise<string> {
   const messages = [
     {
       role: 'system',
-      content: 'Разверни идею в короткое ТЗ для Telegram Mini App на русском: экраны, карточки, нижние вкладки, тёмный стиль. Без markdown, до 400 символов.',
+      content: 'Разверни идею в короткое ТЗ для Telegram Mini App на русском: экраны, карточки, нижние вкладки, интерактив. Без markdown, до 400 символов.',
     },
     { role: 'user', content: brief },
   ];
@@ -135,10 +166,8 @@ function extractHtml(content: string): string {
   const idx = html.toLowerCase().indexOf('<!doctype html');
   if (idx > 0) html = html.slice(idx);
 
-  // Удаляем дублирующие скрипты tailwind от модели, так как TG_SHIM уже подключает Tailwind
-  html = html.replace(/<script[^>]*tailwindcss\.com[^>]*><\/script>/gi, '');
+  html = html.replace(/<script[^>]*tailwindcss[^>]*><\/script>/gi, '');
 
-  // Если ответ оборвался внутри незакрытого тега <style>, аккуратно закрываем его
   const lastStyleOpen = html.toLowerCase().lastIndexOf('<style');
   const lastStyleClose = html.toLowerCase().lastIndexOf('</style>');
   if (lastStyleOpen > lastStyleClose) {
@@ -148,5 +177,6 @@ function extractHtml(content: string): string {
   if (!html.toLowerCase().includes('</html>')) {
     html += '\n</script></body></html>';
   }
-  return html.includes('<head>') ? html.replace('<head>', `<head>\n${TG_SHIM}`) : `${TG_SHIM}\n${html}`;
+  const shim = buildShim();
+  return html.includes('<head>') ? html.replace('<head>', `<head>\n${shim}`) : `${shim}\n${html}`;
 }
