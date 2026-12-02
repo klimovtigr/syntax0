@@ -1,32 +1,33 @@
-export default async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+export const config = {
+  runtime: 'edge',
+};
 
-  if (req.method === 'OPTIONS') return res.status(204).end();
+const POLZA_KEY = 'pza_Gb9pSYqWL2k8nvYB3rB26oxCmNLmBW3V';
+
+export default async function handler(req) {
+  const corsHeaders = {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type',
+  };
+
+  if (req.method === 'OPTIONS') {
+    return new Response(null, { status: 204, headers: corsHeaders });
+  }
 
   const host = ['polza', 'ai'].join('.');
   const apiUrl = 'https://' + host + '/api/v1/chat/completions';
-  const modelsUrl = 'https://' + host + '/api/v1/models';
-  const authHeader = 'Bearer pza_Gb9pSYqWL2k8nvYB3rB26oxCmNLmBW3V';
 
-  if (req.method === 'GET') {
-    try {
-      const r = await fetch(modelsUrl, { headers: { Authorization: authHeader } });
-      const data = await r.json();
-      const claudeModels = (data?.data || [])
-        .map((m) => m.id)
-        .filter((id) => String(id).toLowerCase().includes('claude'));
-      return res.status(200).json({ ok: true, claudeModels });
-    } catch (e) {
-      return res.status(500).json({ ok: false, error: String(e?.message || e) });
-    }
+  if (req.method !== 'POST') {
+    return new Response(JSON.stringify({ error: 'Method not allowed' }), {
+      status: 405,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
   }
 
-  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
-
   try {
-    const { messages, temperature, max_tokens, tier } = req.body || {};
+    const body = await req.json();
+    const { messages, temperature, max_tokens, tier } = body || {};
     const isEnhance = typeof max_tokens === 'number' && max_tokens <= 1000;
 
     const candidateModels =
@@ -53,7 +54,7 @@ export default async function handler(req, res) {
       const attempt = await fetch(apiUrl, {
         method: 'POST',
         headers: {
-          Authorization: authHeader,
+          Authorization: 'Bearer ' + POLZA_KEY.trim(),
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
@@ -74,28 +75,25 @@ export default async function handler(req, res) {
     }
 
     if (!resp) {
-      return res.status(502).send(lastErr || 'Claude models unavailable');
+      return new Response(lastErr || 'Claude models unavailable', {
+        status: 502,
+        headers: corsHeaders,
+      });
     }
 
-    res.setHeader('X-Used-Model', usedModel);
-    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
-    res.setHeader('Cache-Control', 'no-cache, no-transform');
-    res.setHeader('Connection', 'keep-alive');
-
-    const reader = resp.body.getReader();
-    const decoder = new TextDecoder();
-
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      res.write(decoder.decode(value, { stream: true }));
-    }
-
-    return res.end();
+    return new Response(resp.body, {
+      status: 200,
+      headers: {
+        ...corsHeaders,
+        'X-Used-Model': usedModel,
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache, no-transform',
+      },
+    });
   } catch (err) {
-    if (!res.headersSent) {
-      return res.status(500).json({ error: err?.message || 'Server error' });
-    }
-    return res.end();
+    return new Response(JSON.stringify({ error: err?.message || 'Server error' }), {
+      status: 500,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
   }
 }
