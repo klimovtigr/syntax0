@@ -102,6 +102,20 @@ export async function enhancePrompt(brief: string): Promise<string> {
   return (first?.message?.content ?? '').trim() || brief;
 }
 
+function parseSseLine(line: string): string {
+  const trimmed = line.trim();
+  if (!trimmed.startsWith('data:')) return '';
+  const dataStr = trimmed.slice(5).trim();
+  if (!dataStr || dataStr === '[DONE]') return '';
+  try {
+    const json = JSON.parse(dataStr);
+    const choice = Array.isArray(json?.choices) ? json.choices.at(0) : null;
+    return choice?.delta?.content || choice?.message?.content || '';
+  } catch {
+    return '';
+  }
+}
+
 async function callApi(
   messages: Array<{ role: string; content: string }>,
   temperature: number,
@@ -135,18 +149,13 @@ async function callApi(
     buffer = lines.pop() || '';
 
     for (const line of lines) {
-      const trimmed = line.trim();
-      if (!trimmed.startsWith('data:')) continue;
-      const dataStr = trimmed.slice(5).trim();
-      if (dataStr === '[DONE]') continue;
-      try {
-        const json = JSON.parse(dataStr);
-        const choice = Array.isArray(json?.choices) ? json.choices.at(0) : null;
-        const delta = choice?.delta?.content;
-        if (delta) fullContent += delta;
-      } catch {
-        // ignore partial chunks
-      }
+      fullContent += parseSseLine(line);
+    }
+  }
+
+  if (buffer.trim()) {
+    for (const line of buffer.split('\n')) {
+      fullContent += parseSseLine(line);
     }
   }
 
@@ -168,9 +177,14 @@ function extractHtml(content: string): string {
 
   html = html.replace(/<script[^>]*tailwindcss[^>]*><\/script>/gi, '');
 
-  if (!html.toLowerCase().includes('</html>')) {
-    throw new Error('Код не успел дописаться до конца — попробуй упростить запрос или нажать «Создать» ещё раз.');
+  const lastScriptOpen = html.toLowerCase().lastIndexOf('<script');
+  const lastScriptClose = html.toLowerCase().lastIndexOf('</script>');
+  if (lastScriptOpen > lastScriptClose) {
+    html += '\n</script>';
   }
+  if (!html.toLowerCase().includes('</body>')) html += '\n</body>';
+  if (!html.toLowerCase().includes('</html>')) html += '\n</html>';
+
   const shim = buildShim();
   return html.includes('<head>') ? html.replace('<head>', `<head>\n${shim}`) : `${shim}\n${html}`;
 }
