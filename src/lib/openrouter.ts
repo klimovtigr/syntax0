@@ -113,7 +113,7 @@ async function callApi(
       const dataStr = trimmed.slice(5).trim();
       if (dataStr === '[DONE]') {
         finished = true;
-        break;
+        continue;
       }
       try {
         const json = JSON.parse(dataStr);
@@ -122,7 +122,6 @@ async function callApi(
         if (delta) fullContent += delta;
         if (choice?.finish_reason) {
           finished = true;
-          break;
         }
       } catch {
         // ignore partial chunks
@@ -148,6 +147,10 @@ function extractHtml(content: string): string {
   if (idx > 0) html = html.slice(idx);
 
   html = html.replace(/<style[\s\S]*?<\/style>/gi, '');
+  const openStyle = html.toLowerCase().lastIndexOf('<style');
+  const closeStyle = html.toLowerCase().lastIndexOf('</style>');
+  if (openStyle > closeStyle) html = html.slice(0, openStyle);
+
   html = html.replace(/<script[^>]*tailwindcss[^>]*><\/script>/gi, '');
 
   if (!html.toLowerCase().includes('</html>')) {
