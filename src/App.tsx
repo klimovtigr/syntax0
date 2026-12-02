@@ -34,6 +34,7 @@ export function App() {
   const [tgUser, setTgUser] = useState<{ id: number; username?: string; first_name?: string } | null>(null);
   const [savedEmail, setSavedEmail] = useState<string>(() => localStorage.getItem('s0_email') || '');
   const [emailInput, setEmailInput] = useState('');
+  const [linkSent, setLinkSent] = useState(false);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [authError, setAuthError] = useState('');
@@ -69,6 +70,17 @@ export function App() {
   );
 
   useEffect(() => {
+    const hash = window.location.hash || '';
+    if (hash.includes('access_token=')) {
+      const params = new URLSearchParams(hash.replace(/^#/, ''));
+      const token = params.get('access_token');
+      window.history.replaceState(null, '', window.location.pathname);
+      if (token) {
+        verifyMagicLink(token);
+        return;
+      }
+    }
+
     const wa = (window as unknown as { Telegram?: { WebApp?: { ready?: () => void; expand?: () => void; initDataUnsafe?: { user?: { id: number; username?: string; first_name?: string } } } } }).Telegram?.WebApp;
     wa?.ready?.();
     wa?.expand?.();
@@ -129,6 +141,29 @@ export function App() {
       return updated;
     });
   }
+  async function verifyMagicLink(token: string) {
+    setAuthLoading(true);
+    setAuthError('');
+    try {
+      const resp = await fetch('/api/user', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'verify_link', access_token: token }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data?.error || 'Ошибка подтверждения почты');
+      if (data.user?.email) {
+        localStorage.setItem('s0_email', data.user.email);
+        setSavedEmail(data.user.email);
+      }
+      setProfile(data.user);
+    } catch (e) {
+      setAuthError(e instanceof Error ? e.message : 'Ссылка устарела');
+    } finally {
+      setAuthLoading(false);
+    }
+  }
+
   async function syncUser(payload: { telegram_id?: number; email?: string; username?: string }) {
     setAuthLoading(true);
     setAuthError('');
@@ -153,14 +188,29 @@ export function App() {
     }
   }
 
-  function handleEmailLogin(e: React.FormEvent) {
+  async function handleEmailLogin(e: React.FormEvent) {
     e.preventDefault();
     const clean = emailInput.trim().toLowerCase();
     if (!clean || !clean.includes('@')) {
       setAuthError('Введи корректный email');
       return;
     }
-    syncUser({ email: clean });
+    setAuthLoading(true);
+    setAuthError('');
+    try {
+      const resp = await fetch('/api/user', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'send_link', email: clean }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data?.error || 'Не удалось отправить письмо');
+      setLinkSent(true);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Ошибка отправки письма');
+    } finally {
+      setAuthLoading(false);
+    }
   }
 
   function startNewProject() {
@@ -193,7 +243,6 @@ export function App() {
     });
     if (id === currentProjectId) startNewProject();
   }
-
   function openSupport() {
     const link = 'https://' + ['t', 'me'].join('.') + '/Syntax0_help';
     const wa = (window as unknown as { Telegram?: { WebApp?: { openTelegramLink?: (u: string) => void } } }).Telegram?.WebApp;
@@ -230,6 +279,7 @@ export function App() {
       setStarsLoading(false);
     }
   }
+
   async function handleEnhance() {
     if (!prompt.trim() || enhancing || loading) return;
     setEnhancing(true);
@@ -290,7 +340,6 @@ export function App() {
       setLoading(false);
     }
   }
-
   async function handleRedeemPromo(e: React.FormEvent) {
     e.preventDefault();
     if (!promoInput.trim() || promoLoading || !profile) return;
@@ -316,6 +365,7 @@ export function App() {
       setPromoLoading(false);
     }
   }
+
   async function handlePublish() {
     if (!activeVersion || publishing) return;
     setPublishing(true);
@@ -350,17 +400,26 @@ export function App() {
   if (!profile) {
     return (
       <div className="min-h-screen bg-[#09090B] text-zinc-100 flex items-center justify-center p-4">
-        <form onSubmit={handleEmailLogin} className="w-full max-w-sm bg-[#121216] border border-white/10 rounded-3xl p-6 space-y-4">
-          <div className="text-center text-2xl font-extrabold">Syntax<span className="text-sky-400">0</span></div>
-          <p className="text-xs text-zinc-400 text-center">Войди по email для сохранения баланса и проектов</p>
-          <input type="email" required value={emailInput} onChange={(e) => setEmailInput(e.target.value)} placeholder="name@example.com" className="w-full px-4 py-3 rounded-xl bg-zinc-950 border border-white/10 text-sm text-white" />
-          {authError && <div className="text-xs text-red-400">{authError}</div>}
-          <button type="submit" className="w-full py-3 rounded-xl bg-sky-500 text-zinc-950 font-semibold text-sm">Продолжить (2 генерации)</button>
-        </form>
+        {!linkSent ? (
+          <form onSubmit={handleEmailLogin} className="w-full max-w-sm bg-[#121216] border border-white/10 rounded-3xl p-6 space-y-4">
+            <div className="text-center text-2xl font-extrabold">Syntax<span className="text-sky-400">0</span></div>
+            <p className="text-xs text-zinc-400 text-center">Введи email — мы отправим ссылку для подтверждения входа</p>
+            <input type="email" required value={emailInput} onChange={(e) => setEmailInput(e.target.value)} placeholder="name@example.com" className="w-full px-4 py-3 rounded-xl bg-zinc-950 border border-white/10 text-sm text-white" />
+            {authError && <div className="text-xs text-red-400">{authError}</div>}
+            <button type="submit" className="w-full py-3 rounded-xl bg-sky-500 text-zinc-950 font-semibold text-sm">Получить ссылку для входа</button>
+          </form>
+        ) : (
+          <div className="w-full max-w-sm bg-[#121216] border border-white/10 rounded-3xl p-6 space-y-4 text-center">
+            <div className="text-2xl font-extrabold">Syntax<span className="text-sky-400">0</span></div>
+            <div className="text-3xl">📩</div>
+            <p className="text-sm font-semibold text-white">Письмо отправлено на {emailInput}</p>
+            <p className="text-xs text-zinc-400">Открой почту (проверь папку «Спам») и нажми кнопку <strong>Log In</strong> — вход выполнится автоматически.</p>
+            <button type="button" onClick={() => { setLinkSent(false); setAuthError(''); }} className="text-xs text-sky-400">← Указать другой email</button>
+          </div>
+        )}
       </div>
     );
   }
-
   const isPro = tier === 'pro';
 
   return (
@@ -385,12 +444,13 @@ export function App() {
             ⚡ {profile.std_credits} · 💎 {profile.pro_credits || 0} +
           </button>
           {!tgUser && (
-            <button onClick={() => { localStorage.removeItem('s0_email'); setSavedEmail(''); setProfile(null); }} className="px-2.5 py-1.5 rounded-full bg-zinc-900 border border-white/10 text-[11px] text-zinc-400">
+            <button onClick={() => { localStorage.removeItem('s0_email'); setSavedEmail(''); setProfile(null); setLinkSent(false); }} className="px-2.5 py-1.5 rounded-full bg-zinc-900 border border-white/10 text-[11px] text-zinc-400">
               Выйти
             </button>
           )}
         </div>
       </header>
+
       {versions.length > 0 && (
         <div className="relative z-10 px-4 py-2 bg-zinc-950/60 border-b border-white/5 flex items-center justify-between gap-2">
           <div className="flex gap-1 bg-zinc-900 p-1 rounded-xl">
