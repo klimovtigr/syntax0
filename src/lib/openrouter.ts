@@ -4,7 +4,7 @@ const SYSTEM_PROMPT = `Ты — senior frontend-разработчик уров�
 
 КРИТИЧЕСКИЕ ПРАВИЛА:
 1. Верни ТОЛЬКО чистый HTML5 от <!DOCTYPE html> до </html>. Без markdown.
-2. НЕ пиши тег <style> и НЕ подключай внешние библиотеки — в страницу уже вшит готовый премиальный UI-кит (классы: .app, .header, .card, .card-glow, .btn, .btn-primary, .btn-ghost, .btn-circle, .input, .badge, .badge-green, .badge-purple, .grid-2, .grid-4, .row, .between, .muted, .nav-bottom, .nav-item, .active, .modal, .modal-box, .hidden, .tabs, .tab).
+2. ЗАПРЕЩЕНО писать тег <style>! Все базовые стили и классы (.app, .header, .card, .card-glow, .btn, .btn-primary, .btn-ghost, .btn-circle, .input, .badge, .badge-green, .badge-purple, .grid-2, .grid-4, .row, .between, .muted, .nav-bottom, .nav-item, .active, .modal, .modal-box, .hidden, .tabs, .tab) УЖЕ ВШИТЫ в страницу! Сразу начинай <body> без <style>!
 3. КОМПАКТНАЯ АРХИТЕКТУРА: Не дублируй HTML-разметку. Сделай минимальный каркас (<div class="app" id="app"></div> + <nav class="nav-bottom">) и отрисовывай весь интерфейс через одну функцию render() на чистом JS из коротких массивов данных. Обязательно допиши код до закрывающего </html>!
 4. ФУНКЦИОНАЛЬНОСТЬ:
    - Все модальные окна по умолчанию имеют класс "modal hidden".
@@ -73,11 +73,11 @@ export async function generateHtml(opts: GenerateOptions): Promise<string> {
     opts.previousHtml
       ? {
           role: 'user',
-          content: `Текущий HTML:\n\n${opts.previousHtml}\n\nВнеси правки, используй встроенные классы UI-кита (.app, .card, .card-glow, .btn, .nav-bottom, .modal.hidden) и обязательно закрой </html>. ${tierHint}\nЗадача: ${opts.prompt}`,
+          content: `Текущий HTML:\n\n${opts.previousHtml}\n\nВнеси правки, используй встроенные классы UI-кита (.app, .card, .card-glow, .btn, .nav-bottom, .modal.hidden) строго БЕЗ тега <style> и обязательно закрой </html>. ${tierHint}\nЗадача: ${opts.prompt}`,
         }
       : {
           role: 'user',
-          content: `Создай Telegram Mini App на встроенном UI-ките (.app, .card, .card-glow, .btn, .btn-primary, .nav-bottom, .modal.hidden) с закрывающим </html>. ${tierHint}\nЗадача:\n\n${opts.prompt}`,
+          content: `Создай Telegram Mini App на встроенном UI-ките (.app, .card, .card-glow, .btn, .btn-primary, .nav-bottom, .modal.hidden) строго БЕЗ тега <style> с закрывающим </html>. ${tierHint}\nЗадача:\n\n${opts.prompt}`,
         },
   ];
 
