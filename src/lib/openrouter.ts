@@ -147,6 +147,7 @@ function extractHtml(content: string): string {
   const idx = html.toLowerCase().indexOf('<!doctype html');
   if (idx > 0) html = html.slice(idx);
 
+  html = html.replace(/<style[\s\S]*?<\/style>/gi, '');
   html = html.replace(/<script[^>]*tailwindcss[^>]*><\/script>/gi, '');
 
   if (!html.toLowerCase().includes('</html>')) {
