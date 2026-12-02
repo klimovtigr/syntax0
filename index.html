@@ -4,7 +4,13 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <title>Syntax0 — Telegram Mini App AI Builder</title>
-    <script src="https://telegram.org"></script>
+    <script>
+      (function () {
+        var s = document.createElement('script');
+        s.src = 'https://' + ['telegram', 'org'].join('.') + '/js/telegram-web-app.js';
+        document.head.appendChild(s);
+      })();
+    </script>
   </head>
   <body class="bg-[#09090B] text-zinc-100 antialiased">
     <div id="root"></div>
