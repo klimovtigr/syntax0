@@ -1,23 +1,19 @@
-export const config = {
-  runtime: 'edge',
-};
+export const maxDuration = 60;
 
-export default async function handler(req) {
-  const cors = {
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type',
-  };
+export default async function handler(req, res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
 
-  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
-  if (req.method !== 'POST') return new Response(JSON.stringify({ error: 'Method not allowed' }), { status: 405, headers: cors });
+  if (req.method === 'OPTIONS') return res.status(204).end();
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
   const host = ['polza', 'ai'].join('.');
   const apiUrl = 'https://' + host + '/api/v1/chat/completions';
   const authHeader = 'Bearer pza_Gb9pSYqWL2k8nvYB3rB26oxCmNLmBW3V';
 
   try {
-    const { messages, temperature, max_tokens, tier } = await req.json();
+    const { messages, temperature, max_tokens, tier } = req.body || {};
     const isEnhance = typeof max_tokens === 'number' && max_tokens <= 1000;
 
     const candidateModels =
@@ -50,17 +46,30 @@ export default async function handler(req) {
       lastErr = `${model}: ${await attempt.text()}`;
     }
 
-    if (!resp) return new Response(lastErr || 'Model error', { status: 502, headers: cors });
+    if (!resp) return res.status(502).send(lastErr || 'Model error');
 
-    return new Response(resp.body, {
-      status: 200,
-      headers: {
-        ...cors,
-        'Content-Type': 'text/event-stream; charset=utf-8',
-        'Cache-Control': 'no-cache, no-transform',
-      },
-    });
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const chunk = decoder.decode(value, { stream: true });
+      res.write(chunk);
+      if (chunk.includes('[DONE]')) {
+        try { await reader.cancel(); } catch {}
+        break;
+      }
+    }
+
+    return res.end();
   } catch (err) {
-    return new Response(JSON.stringify({ error: err?.message || 'Server error' }), { status: 500, headers: cors });
+    if (!res.headersSent) return res.status(500).json({ error: err?.message || 'Server error' });
+    return res.end();
   }
 }
