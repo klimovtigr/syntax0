@@ -1,33 +1,18 @@
-export const config = {
-  runtime: 'edge',
-};
+export default async function handler(req, res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
 
-const POLZA_KEY = 'pza_Gb9pSYqWL2k8nvYB3rB26oxCmNLmBW3V';
-
-export default async function handler(req) {
-  const corsHeaders = {
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type',
-  };
-
-  if (req.method === 'OPTIONS') {
-    return new Response(null, { status: 204, headers: corsHeaders });
-  }
+  if (req.method === 'OPTIONS') return res.status(204).end();
 
   const host = ['polza', 'ai'].join('.');
   const apiUrl = 'https://' + host + '/api/v1/chat/completions';
+  const authHeader = 'Bearer pza_Gb9pSYqWL2k8nvYB3rB26oxCmNLmBW3V';
 
-  if (req.method !== 'POST') {
-    return new Response(JSON.stringify({ error: 'Method not allowed' }), {
-      status: 405,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
-  }
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
   try {
-    const body = await req.json();
-    const { messages, temperature, max_tokens, tier } = body || {};
+    const { messages, temperature, max_tokens, tier } = req.body || {};
     const isEnhance = typeof max_tokens === 'number' && max_tokens <= 1000;
 
     const candidateModels =
@@ -54,14 +39,14 @@ export default async function handler(req) {
       const attempt = await fetch(apiUrl, {
         method: 'POST',
         headers: {
-          Authorization: 'Bearer ' + POLZA_KEY.trim(),
+          Authorization: authHeader,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
           model,
           messages: messages || [],
           temperature: typeof temperature === 'number' ? temperature : 0.45,
-          max_tokens: typeof max_tokens === 'number' ? max_tokens : 16384,
+          max_tokens: typeof max_tokens === 'number' ? max_tokens : 8192,
           stream: true,
         }),
       });
@@ -75,25 +60,28 @@ export default async function handler(req) {
     }
 
     if (!resp) {
-      return new Response(lastErr || 'Claude models unavailable', {
-        status: 502,
-        headers: corsHeaders,
-      });
+      return res.status(502).send(lastErr || 'Claude models unavailable');
     }
 
-    return new Response(resp.body, {
-      status: 200,
-      headers: {
-        ...corsHeaders,
-        'X-Used-Model': usedModel,
-        'Content-Type': 'text/event-stream; charset=utf-8',
-        'Cache-Control': 'no-cache, no-transform',
-      },
-    });
+    res.setHeader('X-Used-Model', usedModel);
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      res.write(decoder.decode(value, { stream: true }));
+    }
+
+    return res.end();
   } catch (err) {
-    return new Response(JSON.stringify({ error: err?.message || 'Server error' }), {
-      status: 500,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
+    if (!res.headersSent) {
+      return res.status(500).json({ error: err?.message || 'Server error' });
+    }
+    return res.end();
   }
 }
