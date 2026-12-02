@@ -46,7 +46,7 @@ export default async function handler(req, res) {
           model,
           messages: messages || [],
           temperature: typeof temperature === 'number' ? temperature : 0.45,
-          max_tokens: typeof max_tokens === 'number' ? max_tokens : 8192,
+          max_tokens: typeof max_tokens === 'number' ? Math.min(max_tokens, 12000) : 10000,
           stream: true,
         }),
       });
