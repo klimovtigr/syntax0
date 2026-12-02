@@ -52,6 +52,9 @@ export function App() {
 
   const [tab, setTab] = useState<'chat' | 'preview' | 'code'>('chat');
   const [showBilling, setShowBilling] = useState(false);
+  const [selectedPack, setSelectedPack] = useState<'std' | 'pro' | null>(null);
+  const [payMethod, setPayMethod] = useState<'choose' | 'card'>('choose');
+  const [starsLoading, setStarsLoading] = useState(false);
   const [promoInput, setPromoInput] = useState('');
   const [promoMsg, setPromoMsg] = useState('');
   const [promoLoading, setPromoLoading] = useState(false);
@@ -121,7 +124,7 @@ export function App() {
       try {
         localStorage.setItem(`s0_projects_${profile.account_key}`, JSON.stringify(updated));
       } catch {
-        // ignore storage quota
+        // ignore quota
       }
       return updated;
     });
@@ -197,6 +200,36 @@ export function App() {
     if (wa?.openTelegramLink) wa.openTelegramLink(link);
     else window.open(link, '_blank');
   }
+
+  async function handleBuyStars(pack: 'std' | 'pro') {
+    if (!profile || starsLoading) return;
+    setStarsLoading(true);
+    try {
+      const resp = await fetch('/api/bot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'create_invoice', account_key: profile.account_key, tier: pack }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.invoice_url) throw new Error(data?.error || 'Не удалось создать счёт');
+      const wa = (window as unknown as { Telegram?: { WebApp?: { openInvoice?: (u: string, cb: (s: string) => void) => void } } }).Telegram?.WebApp;
+      if (wa?.openInvoice) {
+        wa.openInvoice(data.invoice_url, (status) => {
+          if (status === 'paid') {
+            setShowBilling(false);
+            setSelectedPack(null);
+            syncUser(tgUser?.id ? { telegram_id: tgUser.id } : { email: savedEmail });
+          }
+        });
+      } else {
+        window.open(data.invoice_url, '_blank');
+      }
+    } catch (e) {
+      alert(e instanceof Error ? e.message : 'Ошибка оплаты Stars');
+    } finally {
+      setStarsLoading(false);
+    }
+  }
   async function handleEnhance() {
     if (!prompt.trim() || enhancing || loading) return;
     setEnhancing(true);
@@ -214,6 +247,8 @@ export function App() {
 
     const available = tier === 'pro' ? Number(profile.pro_credits || 0) : Number(profile.std_credits || 0);
     if (available <= 0) {
+      setSelectedPack(null);
+      setPayMethod('choose');
       setShowBilling(true);
       return;
     }
@@ -346,7 +381,7 @@ export function App() {
           )}
         </div>
         <div className="flex items-center gap-1.5">
-          <button onClick={() => setShowBilling(true)} className={`px-3 py-1.5 rounded-full border text-xs font-semibold transition-colors duration-500 ${isPro ? 'bg-violet-500/15 border-violet-400/30 text-violet-300' : 'bg-sky-500/15 border-sky-400/30 text-sky-300'}`}>
+          <button onClick={() => { setSelectedPack(null); setPayMethod('choose'); setShowBilling(true); }} className={`px-3 py-1.5 rounded-full border text-xs font-semibold transition-colors duration-500 ${isPro ? 'bg-violet-500/15 border-violet-400/30 text-violet-300' : 'bg-sky-500/15 border-sky-400/30 text-sky-300'}`}>
             ⚡ {profile.std_credits} · 💎 {profile.pro_credits || 0} +
           </button>
           {!tgUser && (
@@ -491,7 +526,7 @@ export function App() {
           <div className="w-full max-w-md bg-[#121216] border border-white/10 rounded-3xl p-5 space-y-4">
             <div className="flex justify-between items-center">
               <h2 className="font-bold text-base">Баланс: ⚡ {profile.std_credits} · 💎 {profile.pro_credits || 0}</h2>
-              <button onClick={() => { setShowBilling(false); setPromoMsg(''); }} className="text-zinc-400 px-2">✕</button>
+              <button onClick={() => { setShowBilling(false); setSelectedPack(null); setPayMethod('choose'); setPromoMsg(''); }} className="text-zinc-400 px-2">✕</button>
             </div>
             <form onSubmit={handleRedeemPromo} className="space-y-2">
               <div className="flex gap-2">
@@ -502,16 +537,50 @@ export function App() {
               </div>
               {promoMsg && <div className="text-xs">{promoMsg}</div>}
             </form>
-            <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/10">
-              <button type="button" onClick={openSupport} className="p-3 rounded-2xl bg-zinc-950 border border-white/10 text-left">
-                <div className="font-bold text-sm">⚡ 15 Базовых</div>
-                <div className="text-xs text-sky-400">290 ₽ / 150 Stars</div>
-              </button>
-              <button type="button" onClick={openSupport} className="p-3 rounded-2xl bg-zinc-950 border border-violet-400/30 text-left">
-                <div className="font-bold text-sm">💎 10 Pro (Sonnet)</div>
-                <div className="text-xs text-violet-400">490 ₽ / 250 Stars</div>
-              </button>
-            </div>
+
+            {!selectedPack ? (
+              <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/10">
+                <button type="button" onClick={() => { setSelectedPack('std'); setPayMethod('choose'); }} className="p-3 rounded-2xl bg-zinc-950 border border-white/10 text-left hover:border-sky-400/40">
+                  <div className="font-bold text-sm">⚡ 15 Базовых</div>
+                  <div className="text-xs text-sky-400">290 ₽ / 150 Stars</div>
+                </button>
+                <button type="button" onClick={() => { setSelectedPack('pro'); setPayMethod('choose'); }} className="p-3 rounded-2xl bg-zinc-950 border border-violet-400/30 text-left hover:border-violet-400">
+                  <div className="font-bold text-sm">💎 10 Pro (Sonnet)</div>
+                  <div className="text-xs text-violet-400">490 ₽ / 250 Stars</div>
+                </button>
+              </div>
+            ) : payMethod === 'choose' ? (
+              <div className="space-y-2 pt-2 border-t border-white/10">
+                <div className="flex justify-between items-center text-xs text-zinc-400">
+                  <span>Пакет: <strong className="text-white">{selectedPack === 'pro' ? '💎 10 Pro (Sonnet)' : '⚡ 15 Базовых'}</strong></span>
+                  <button type="button" onClick={() => setSelectedPack(null)} className="text-sky-400">← Назад</button>
+                </div>
+                <button type="button" disabled={starsLoading} onClick={() => handleBuyStars(selectedPack)} className="w-full py-3 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-500 text-zinc-950 font-bold text-sm">
+                  {starsLoading ? 'Создаём счёт...' : `⭐ Оплатить ${selectedPack === 'pro' ? '250' : '150'} Stars (мгновенно)`}
+                </button>
+                <button type="button" onClick={() => setPayMethod('card')} className="w-full py-3 rounded-2xl bg-zinc-950 border border-white/10 text-white font-semibold text-sm">
+                  💳 Перевод в рублях ({selectedPack === 'pro' ? '490 ₽' : '290 ₽'})
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-2.5 pt-2 border-t border-white/10 text-xs">
+                <div className="flex justify-between items-center text-zinc-400">
+                  <span>Перевод <strong className="text-white">{selectedPack === 'pro' ? '490 ₽' : '290 ₽'}</strong></span>
+                  <button type="button" onClick={() => setPayMethod('choose')} className="text-sky-400">← Назад</button>
+                </div>
+                <div className="p-3 rounded-2xl bg-zinc-950 border border-white/10 space-y-1.5">
+                  <div className="flex justify-between items-center">
+                    <span className="font-mono text-sm text-white">2204 3211 4076 4010</span>
+                    <button type="button" onClick={() => copyText('2204321140764010')} className="px-2 py-1 rounded bg-zinc-800 text-[11px]">{copied ? 'Скопировано ✓' : 'Копия'}</button>
+                  </div>
+                  <div className="text-zinc-400">Озон Банк · Получатель: <strong className="text-zinc-200">Клим А.</strong></div>
+                  <div className="text-zinc-400">Твой ID: <code className="text-sky-300">{profile.account_key}</code></div>
+                </div>
+                <button type="button" onClick={openSupport} className="w-full py-2.5 rounded-xl bg-sky-500 text-zinc-950 font-semibold text-xs">
+                  Я перевёл — отправить чек @Syntax0_help
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}
