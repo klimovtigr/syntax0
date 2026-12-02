@@ -16,10 +16,10 @@ export default async function handler(req, res) {
 
     const candidateModels =
       tier === 'pro'
-        ? ['anthropic/claude-sonnet-4', 'anthropic/claude-3-5-sonnet']
+        ? ['anthropic/claude-sonnet-4-5', 'anthropic/claude-sonnet-4', 'anthropic/claude-3-5-sonnet']
         : isEnhance
-        ? ['anthropic/claude-3-5-haiku']
-        : ['anthropic/claude-3-5-haiku', 'anthropic/claude-3-haiku'];
+        ? ['anthropic/claude-haiku-4-5', 'anthropic/claude-3-5-haiku']
+        : ['anthropic/claude-haiku-4-5', 'anthropic/claude-3-5-haiku'];
 
     let resp = null;
     let lastErr = '';
