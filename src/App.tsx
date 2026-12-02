@@ -81,18 +81,47 @@ export function App() {
       }
     }
 
-    const wa = (window as unknown as { Telegram?: { WebApp?: { ready?: () => void; expand?: () => void; initDataUnsafe?: { user?: { id: number; username?: string; first_name?: string } } } } }).Telegram?.WebApp;
-    wa?.ready?.();
-    wa?.expand?.();
-    const u = wa?.initDataUnsafe?.user;
-    if (u?.id) {
-      setTgUser(u);
-      syncUser({ telegram_id: u.id, username: u.username || u.first_name || 'tg_user' });
-    } else if (savedEmail) {
-      syncUser({ email: savedEmail });
-    } else {
-      setAuthLoading(false);
+    function readTgUser() {
+      const wa = (window as unknown as { Telegram?: { WebApp?: { ready?: () => void; expand?: () => void; initData?: string; initDataUnsafe?: { user?: { id: number; username?: string; first_name?: string } } } } }).Telegram?.WebApp;
+      wa?.ready?.();
+      wa?.expand?.();
+      if (wa?.initDataUnsafe?.user?.id) return wa.initDataUnsafe.user;
+
+      const rawSearch = window.location.hash.replace(/^#/, '') || window.location.search.replace(/^\?/, '');
+      const tgData = new URLSearchParams(rawSearch).get('tgWebAppData') || wa?.initData;
+      if (tgData) {
+        const userStr = new URLSearchParams(tgData).get('user');
+        if (userStr) {
+          try {
+            return JSON.parse(userStr);
+          } catch {
+            return null;
+          }
+        }
+      }
+      return null;
     }
+
+    const immediateUser = readTgUser();
+    if (immediateUser?.id) {
+      setTgUser(immediateUser);
+      syncUser({ telegram_id: immediateUser.id, username: immediateUser.username || immediateUser.first_name || 'tg_user' });
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      const delayedUser = readTgUser();
+      if (delayedUser?.id) {
+        setTgUser(delayedUser);
+        syncUser({ telegram_id: delayedUser.id, username: delayedUser.username || delayedUser.first_name || 'tg_user' });
+      } else if (savedEmail) {
+        syncUser({ email: savedEmail });
+      } else {
+        setAuthLoading(false);
+      }
+    }, 300);
+
+    return () => clearTimeout(timer);
   }, []);
 
   useEffect(() => {
