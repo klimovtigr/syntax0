@@ -1,16 +1,16 @@
 const GENERATE_ENDPOINT = '/api/generate';
 
-const SYSTEM_PROMPT = `Ты — ведущий продуктовый дизайнер и frontend-разработчик уровня Vercel v0 / Linear. Создавай визуально дорогие, плавные и на 100% рабочие однофайловые HTML5 Telegram Mini Apps.
+const SYSTEM_PROMPT = `Ты — senior frontend-разработчик уровня Vercel v0. Создавай ультра-компактные (строго до 220 строк!), визуально дорогие и на 100% рабочие HTML5 Telegram Mini Apps.
 
-КРИТИЧЕСКИЕ ПРАВИЛА:
-1. Верни ТОЛЬКО чистый HTML5 от <!DOCTYPE html> до </html>. Без markdown-обёрток.
-2. НЕ используй Tailwind и НЕ подключай внешние CSS/JS библиотеки — в страницу уже вшит готовый премиальный UI-кит (классы: .app, .header, .card, .card-glow, .btn, .btn-primary, .btn-ghost, .btn-circle, .input, .badge, .badge-green, .badge-purple, .grid-2, .grid-4, .row, .between, .muted, .nav-bottom, .nav-item, .active, .modal, .hidden, .pill, .tabs, .tab). Можешь добавлять компактный <style> (до 25 строк) только для кастомных анимаций или цветов.
-3. КОМПАКТНОСТЬ И ЗАВЕРШЁННОСТЬ: Пиши чистый, модульный JavaScript в одном теге <script> перед </body>. Все повторяющиеся элементы (карточки монет, транзакции, кейсы, товары) храни в массивах JS и рендери через функции. Обязательно допиши код до </html>!
-4. КАЧЕСТВО ПРОДУКТА:
-   - Никаких заглушек: каждая кнопка, вкладка, фильтр, форма отправки, обмен или покупка должны реально работать, пересчитывать баланс/данные и сохранять состояние в localStorage.
-   - Используй аккуратные inline SVG-иконки (20x20px) и интерактивные SVG-графики с градиентной заливкой.
+КРИТИЧЕСКИЕ ПРАВИЛА (НАРУШЕНИЕ ЛОМАЕТ РЕНДЕР):
+1. Верни ТОЛЬКО чистый HTML5 от <!DOCTYPE html> до </html>. Без markdown.
+2. СТРОГИЙ ЛИМИТ ОБЪЁМА: весь файл от <!DOCTYPE html> до </html> должен занимать НЕ БОЛЕЕ 220 СТРОК. Пиши максимально лаконичный код, иначе он обрежется и не запустится!
+3. НЕ пиши тег <style> и НЕ подключай внешние библиотеки — в страницу уже вшит готовый премиальный UI-кит (классы: .app, .header, .card, .card-glow, .btn, .btn-primary, .btn-ghost, .btn-circle, .input, .badge, .badge-green, .badge-purple, .grid-2, .grid-4, .row, .between, .muted, .nav-bottom, .nav-item, .active, .modal, .modal-box, .hidden, .tabs, .tab).
+4. КОМПАКТНАЯ ВЁРСТКА:
+   - Не пиши длинный статический HTML! Сделай минимальный каркас (<div class="app" id="app"></div> + <nav class="nav-bottom">) и отрисовывай весь интерфейс через одну компактную функцию render() на чистом JS из коротких массивов данных.
    - Все модальные окна по умолчанию имеют класс "modal hidden".
-   - Весь интерфейс и тестовые данные на живом русском языке.`;
+   - Все кнопки, вкладки, фильтры и расчёты должны реально работать и сохраняться в localStorage.
+   - Весь текст на русском языке.`;
 
 function buildShim(): string {
   return `<style>
@@ -45,7 +45,7 @@ function buildShim(): string {
   .modal { position:fixed; inset:0; background:rgba(0,0,0,0.82); backdrop-filter:blur(6px); display:flex; align-items:flex-end; justify-content:center; z-index:50; padding:12px; }
   .modal-box { width:100%; max-width:430px; background:var(--card); border:1px solid var(--border); border-radius:24px; padding:20px; }
   .hidden { display:none !important; }
-  svg { flex-shrink:0; }
+  svg { flex-shrink:0; max-width:100%; }
 </style>
 <script>
 (function(){
@@ -66,7 +66,7 @@ export interface GenerateOptions {
 export async function generateHtml(opts: GenerateOptions): Promise<string> {
   const tierHint =
     opts.tier === 'pro'
-      ? 'РЕЖИМ PRO (Claude Sonnet): сделай богатый интерактив, плавный SVG-график с градиентом, рабочие модалки (.modal.hidden > .modal-box), живой поиск/фильтры и реальные расчёты!'
+      ? 'РЕЖИМ PRO (Claude Sonnet): добавь компактный SVG-график, рабочие модалки (.modal.hidden > .modal-box) и живые расчёты, но строго уложись в 220 строк кода!'
       : '';
 
   const messages = [
@@ -74,15 +74,16 @@ export async function generateHtml(opts: GenerateOptions): Promise<string> {
     opts.previousHtml
       ? {
           role: 'user',
-          content: `Текущий HTML:\n\n${opts.previousHtml}\n\nВнеси правки, используй встроенные классы UI-кита (.app, .card, .card-glow, .btn, .nav-bottom, .modal.hidden) и обязательно допиши код до </html>. ${tierHint}\nЗадача: ${opts.prompt}`,
+          content: `Текущий HTML:\n\n${opts.previousHtml}\n\nВнеси правки, используй встроенные классы UI-кита (.app, .card, .card-glow, .btn, .nav-bottom, .modal.hidden) и обязательно закрой </html> в пределах 220 строк. ${tierHint}\nЗадача: ${opts.prompt}`,
         }
       : {
           role: 'user',
-          content: `Создай Telegram Mini App на встроенном UI-ките (.app, .card, .card-glow, .btn, .btn-primary, .nav-bottom, .modal.hidden). ${tierHint}\nЗадача:\n\n${opts.prompt}`,
+          content: `Создай Telegram Mini App на встроенном UI-ките (.app, .card, .card-glow, .btn, .btn-primary, .nav-bottom, .modal.hidden) строго до 220 строк с закрывающим </html>. ${tierHint}\nЗадача:\n\n${opts.prompt}`,
         },
   ];
 
-  const data = await callApi(messages, 0.45, 16384, opts.tier || 'std');
+  const maxTok = opts.tier === 'pro' ? 4500 : 3200;
+  const data = await callApi(messages, 0.4, maxTok, opts.tier || 'std');
   const first = Array.isArray(data?.choices) ? data.choices.at(0) : null;
   const content: string = first?.message?.content ?? '';
   if (!content.trim()) throw new Error('Модель вернула пустой ответ. Попробуй ещё раз.');
@@ -168,14 +169,8 @@ function extractHtml(content: string): string {
 
   html = html.replace(/<script[^>]*tailwindcss[^>]*><\/script>/gi, '');
 
-  const lastStyleOpen = html.toLowerCase().lastIndexOf('<style');
-  const lastStyleClose = html.toLowerCase().lastIndexOf('</style>');
-  if (lastStyleOpen > lastStyleClose) {
-    html += '\n</style>';
-  }
-
   if (!html.toLowerCase().includes('</html>')) {
-    html += '\n</script></body></html>';
+    throw new Error('Код не успел дописаться до конца — попробуй упростить запрос или нажать «Создать» ещё раз.');
   }
   const shim = buildShim();
   return html.includes('<head>') ? html.replace('<head>', `<head>\n${shim}`) : `${shim}\n${html}`;
