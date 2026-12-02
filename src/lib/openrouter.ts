@@ -1,13 +1,12 @@
 const GENERATE_ENDPOINT = '/api/generate';
 
-const SYSTEM_PROMPT = `Ты — senior frontend-разработчик уровня Vercel v0. Создавай ультра-компактные (строго до 220 строк!), визуально дорогие и на 100% рабочие HTML5 Telegram Mini Apps.
+const SYSTEM_PROMPT = `Ты — senior frontend-разработчик уровня Vercel v0. Создавай компактные, визуально дорогие и на 100% рабочие HTML5 Telegram Mini Apps.
 
-КРИТИЧЕСКИЕ ПРАВИЛА (НАРУШЕНИЕ ЛОМАЕТ РЕНДЕР):
+КРИТИЧЕСКИЕ ПРАВИЛА:
 1. Верни ТОЛЬКО чистый HTML5 от <!DOCTYPE html> до </html>. Без markdown.
-2. СТРОГИЙ ЛИМИТ ОБЪЁМА: весь файл от <!DOCTYPE html> до </html> должен занимать НЕ БОЛЕЕ 220 СТРОК. Пиши максимально лаконичный код, иначе он обрежется и не запустится!
-3. НЕ пиши тег <style> и НЕ подключай внешние библиотеки — в страницу уже вшит готовый премиальный UI-кит (классы: .app, .header, .card, .card-glow, .btn, .btn-primary, .btn-ghost, .btn-circle, .input, .badge, .badge-green, .badge-purple, .grid-2, .grid-4, .row, .between, .muted, .nav-bottom, .nav-item, .active, .modal, .modal-box, .hidden, .tabs, .tab).
-4. КОМПАКТНАЯ ВЁРСТКА:
-   - Не пиши длинный статический HTML! Сделай минимальный каркас (<div class="app" id="app"></div> + <nav class="nav-bottom">) и отрисовывай весь интерфейс через одну компактную функцию render() на чистом JS из коротких массивов данных.
+2. НЕ пиши тег <style> и НЕ подключай внешние библиотеки — в страницу уже вшит готовый премиальный UI-кит (классы: .app, .header, .card, .card-glow, .btn, .btn-primary, .btn-ghost, .btn-circle, .input, .badge, .badge-green, .badge-purple, .grid-2, .grid-4, .row, .between, .muted, .nav-bottom, .nav-item, .active, .modal, .modal-box, .hidden, .tabs, .tab).
+3. КОМПАКТНАЯ АРХИТЕКТУРА: Не дублируй HTML-разметку. Сделай минимальный каркас (<div class="app" id="app"></div> + <nav class="nav-bottom">) и отрисовывай весь интерфейс через одну функцию render() на чистом JS из коротких массивов данных. Обязательно допиши код до закрывающего </html>!
+4. ФУНКЦИОНАЛЬНОСТЬ:
    - Все модальные окна по умолчанию имеют класс "modal hidden".
    - Все кнопки, вкладки, фильтры и расчёты должны реально работать и сохраняться в localStorage.
    - Весь текст на русском языке.`;
@@ -66,7 +65,7 @@ export interface GenerateOptions {
 export async function generateHtml(opts: GenerateOptions): Promise<string> {
   const tierHint =
     opts.tier === 'pro'
-      ? 'РЕЖИМ PRO (Claude Sonnet): добавь компактный SVG-график, рабочие модалки (.modal.hidden > .modal-box) и живые расчёты, но строго уложись в 220 строк кода!'
+      ? 'РЕЖИМ PRO (Claude Sonnet): добавь компактный SVG-график, рабочие модалки (.modal.hidden > .modal-box) и живые расчёты!'
       : '';
 
   const messages = [
@@ -74,15 +73,15 @@ export async function generateHtml(opts: GenerateOptions): Promise<string> {
     opts.previousHtml
       ? {
           role: 'user',
-          content: `Текущий HTML:\n\n${opts.previousHtml}\n\nВнеси правки, используй встроенные классы UI-кита (.app, .card, .card-glow, .btn, .nav-bottom, .modal.hidden) и обязательно закрой </html> в пределах 220 строк. ${tierHint}\nЗадача: ${opts.prompt}`,
+          content: `Текущий HTML:\n\n${opts.previousHtml}\n\nВнеси правки, используй встроенные классы UI-кита (.app, .card, .card-glow, .btn, .nav-bottom, .modal.hidden) и обязательно закрой </html>. ${tierHint}\nЗадача: ${opts.prompt}`,
         }
       : {
           role: 'user',
-          content: `Создай Telegram Mini App на встроенном UI-ките (.app, .card, .card-glow, .btn, .btn-primary, .nav-bottom, .modal.hidden) строго до 220 строк с закрывающим </html>. ${tierHint}\nЗадача:\n\n${opts.prompt}`,
+          content: `Создай Telegram Mini App на встроенном UI-ките (.app, .card, .card-glow, .btn, .btn-primary, .nav-bottom, .modal.hidden) с закрывающим </html>. ${tierHint}\nЗадача:\n\n${opts.prompt}`,
         },
   ];
 
-  const maxTok = opts.tier === 'pro' ? 6500 : 4500;
+  const maxTok = opts.tier === 'pro' ? 10000 : 7500;
   const data = await callApi(messages, 0.4, maxTok, opts.tier || 'std');
   const first = Array.isArray(data?.choices) ? data.choices.at(0) : null;
   const content: string = first?.message?.content ?? '';
