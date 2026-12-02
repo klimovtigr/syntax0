@@ -10,9 +10,9 @@ const SYSTEM_PROMPT = `Ты — senior frontend-разработчик уров�
    - Фон #09090B, контейнер max-w-[430px] mx-auto min-h-screen bg-[#09090B] border-x border-zinc-800/80 flex flex-col relative pb-24 text-zinc-100.
    - Карточки bg-[#121216] border border-white/10 rounded-2xl, нижняя навигация backdrop-blur-xl bg-zinc-950/90 border-t border-white/10.
    - Все модальные окна по умолчанию скрыты (hidden).
-5. 100% РАБОЧИЕ КНОПКИ:
-   - Весь JavaScript размещай в одном теге <script> перед </body>.
-   - Используй onclick или document.addEventListener('click', ...), инициализируй данные при загрузке страницы и сохраняй прогресс в localStorage.
+5. 100% РАБОЧИЕ КНОПКИ (КРИТИЧНО):
+   - Весь JavaScript размещай в одном теге <script> в самом низу перед </body>.
+   - НИКОГДА не прячь функции внутри DOMContentLoaded! Объявляй их глобально (window.switchTab = ..., window.openModal = ...) и используй делегирование document.addEventListener('click', ...).
    - Весь интерфейс на русском языке.`;
 
 function buildShim(): string {
@@ -38,7 +38,7 @@ export interface GenerateOptions {
 export async function generateHtml(opts: GenerateOptions): Promise<string> {
   const tierHint =
     opts.tier === 'pro'
-      ? 'РЕЖИМ PRO (Claude Sonnet): добавь богатую интерактивность, SVG-графики, плавные переходы и живые расчёты, строго без тега <style>.'
+      ? 'РЕЖИМ PRO (Claude Sonnet): добавь богатую интерактивность, SVG-графики и живые расчёты, строго без тега <style>.'
       : '';
 
   const messages = [
@@ -46,18 +46,18 @@ export async function generateHtml(opts: GenerateOptions): Promise<string> {
     opts.previousHtml
       ? {
           role: 'user',
-          content: `Текущий HTML:\n\n${opts.previousHtml}\n\nВнеси правки без тега <style>, сохрани все рабочие кнопки и допиши код до </html>. ${tierHint}\nЗадача: ${opts.prompt}`,
+          content: `Текущий HTML:\n\n${opts.previousHtml}\n\nВнеси правки без тега <style>. ОБЯЗАТЕЛЬНО перепиши <script> целиком через глобальные функции window.* и единый document.addEventListener('click', ...), чтобы каждая кнопка и вкладка работала! Допиши код до </html>. ${tierHint}\nЗадача: ${opts.prompt}`,
         }
       : {
           role: 'user',
-          content: `Создай рабочее Telegram Mini App в стиле Vercel v0 без тега <style> (контейнер max-w-[430px] по центру, компактный HTML до 300 строк, все модалки скрыты через hidden, полный рабочий JS до </html>). ${tierHint}\nЗадача:\n\n${opts.prompt}`,
+          content: `Создай рабочее Telegram Mini App в стиле Vercel v0 без тега <style> (контейнер max-w-[430px] по центру, компактный HTML до 300 строк, все модалки скрыты через hidden, полный рабочий JS через window.* и делегирование кликов до </html>). ${tierHint}\nЗадача:\n\n${opts.prompt}`,
         },
   ];
 
   const data = await callApi(messages, 0.4, 8192, opts.tier || 'std');
   const first = Array.isArray(data?.choices) ? data.choices.at(0) : null;
   const content: string = first?.message?.content ?? '';
-  if (!content.trim()) throw new Error('Модель вернула пустой ответ. Попробуй ещё раз.');
+  if (!content.trim()) throw new Error('Модель вернула пустой ответ. Генерация не списана — попробуй ещё раз.');
   return extractHtml(content);
 }
 
@@ -153,8 +153,13 @@ function extractHtml(content: string): string {
 
   html = html.replace(/<script[^>]*tailwindcss[^>]*><\/script>/gi, '');
 
-  if (!html.toLowerCase().includes('</html>')) {
-    html += '\n</script></body></html>';
+  const lower = html.toLowerCase();
+  if (lower.includes('<script') && !lower.includes('</script>')) {
+    throw new Error('Код скрипта оборвался в конце — кредит не списан, нажми «Создать» ещё раз.');
+  }
+
+  if (!lower.includes('</html>')) {
+    html += '\n</body></html>';
   }
   const shim = buildShim();
   return html.includes('<head>') ? html.replace('<head>', `<head>\n${shim}`) : `${shim}\n${html}`;
