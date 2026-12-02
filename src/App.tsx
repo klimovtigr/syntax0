@@ -14,6 +14,16 @@ interface ChatMsg {
   text: string;
 }
 
+interface ProjectItem {
+  id: string;
+  title: string;
+  updatedAt: number;
+  messages: ChatMsg[];
+  versions: VersionItem[];
+  activeVersionId: string | null;
+  publishedUrl: string | null;
+}
+
 interface UserProfile {
   account_key: string;
   std_credits: number;
@@ -24,13 +34,13 @@ export function App() {
   const [tgUser, setTgUser] = useState<{ id: number; username?: string; first_name?: string } | null>(null);
   const [savedEmail, setSavedEmail] = useState<string>(() => localStorage.getItem('s0_email') || '');
   const [emailInput, setEmailInput] = useState('');
-  const [otpStep, setOtpStep] = useState(false);
-  const [otpCode, setOtpCode] = useState('');
-  const [otpLoading, setOtpLoading] = useState(false);
-
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [authError, setAuthError] = useState('');
+
+  const [projects, setProjects] = useState<ProjectItem[]>([]);
+  const [currentProjectId, setCurrentProjectId] = useState<string>(() => `proj_${Date.now()}`);
+  const [showProjects, setShowProjects] = useState(false);
 
   const [tier, setTier] = useState<'std' | 'pro'>('std');
   const [prompt, setPrompt] = useState('');
@@ -42,52 +52,80 @@ export function App() {
 
   const [tab, setTab] = useState<'chat' | 'preview' | 'code'>('chat');
   const [showBilling, setShowBilling] = useState(false);
-  const [payTab, setPayTab] = useState<'stars' | 'card'>('stars');
-  const [payingPkg, setPayingPkg] = useState<string | null>(null);
   const [promoInput, setPromoInput] = useState('');
   const [promoMsg, setPromoMsg] = useState('');
   const [promoLoading, setPromoLoading] = useState(false);
+
   const [publishing, setPublishing] = useState(false);
   const [publishedUrl, setPublishedUrl] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
-
   const activeVersion = useMemo(
     () => versions.find((v) => v.id === activeId) || versions.at(-1) || null,
     [versions, activeId]
   );
 
   useEffect(() => {
-    let attempts = 0;
-    const initAuth = () => {
-      const wa = (window as unknown as { Telegram?: { WebApp?: { ready?: () => void; expand?: () => void; initDataUnsafe?: { user?: { id: number; username?: string; first_name?: string } } } } }).Telegram?.WebApp;
-      if (wa) {
-        wa.ready?.();
-        wa.expand?.();
-      }
-      const u = wa?.initDataUnsafe?.user;
-      if (u?.id) {
-        setTgUser(u);
-        syncUser({ telegram_id: u.id, username: u.username || u.first_name || 'tg_user' });
-        return;
-      }
-      if (attempts < 6) {
-        attempts += 1;
-        setTimeout(initAuth, 150);
-        return;
-      }
-      if (savedEmail) {
-        syncUser({ email: savedEmail });
-      } else {
-        setAuthLoading(false);
-      }
-    };
-    initAuth();
+    const wa = (window as unknown as { Telegram?: { WebApp?: { ready?: () => void; expand?: () => void; initDataUnsafe?: { user?: { id: number; username?: string; first_name?: string } } } } }).Telegram?.WebApp;
+    wa?.ready?.();
+    wa?.expand?.();
+    const u = wa?.initDataUnsafe?.user;
+    if (u?.id) {
+      setTgUser(u);
+      syncUser({ telegram_id: u.id, username: u.username || u.first_name || 'tg_user' });
+    } else if (savedEmail) {
+      syncUser({ email: savedEmail });
+    } else {
+      setAuthLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    if (!profile?.account_key) return;
+    try {
+      const raw = localStorage.getItem(`s0_projects_${profile.account_key}`);
+      const list: ProjectItem[] = raw ? JSON.parse(raw) : [];
+      setProjects(list);
+      if (list.length > 0) {
+        const last = list.at(0)!;
+        setCurrentProjectId(last.id);
+        setMessages(last.messages || []);
+        setVersions(last.versions || []);
+        setActiveId(last.activeVersionId || null);
+        setPublishedUrl(last.publishedUrl || null);
+      }
+    } catch {
+      setProjects([]);
+    }
+  }, [profile?.account_key]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, loading]);
+
+  function persistProject(nextMsgs: ChatMsg[], nextVers: VersionItem[], nextActId: string | null, nextUrl: string | null) {
+    if (!profile?.account_key || nextVers.length === 0) return;
+    const title = nextVers.at(0)?.prompt.slice(0, 42) || 'Без названия';
+    const item: ProjectItem = {
+      id: currentProjectId,
+      title,
+      updatedAt: Date.now(),
+      messages: nextMsgs,
+      versions: nextVers,
+      activeVersionId: nextActId,
+      publishedUrl: nextUrl,
+    };
+    setProjects((prev) => {
+      const filtered = prev.filter((p) => p.id !== currentProjectId);
+      const updated = [item, ...filtered].slice(0, 25);
+      try {
+        localStorage.setItem(`s0_projects_${profile.account_key}`, JSON.stringify(updated));
+      } catch {
+        // ignore storage quota
+      }
+      return updated;
+    });
+  }
   async function syncUser(payload: { telegram_id?: number; email?: string; username?: string }) {
     setAuthLoading(true);
     setAuthError('');
@@ -100,115 +138,65 @@ export function App() {
       const data = await resp.json();
       if (!resp.ok) throw new Error(data?.error || 'Ошибка входа');
       setProfile(data.user);
-    } catch (e) {
       if (payload.email) {
-        localStorage.removeItem('s0_email');
-        setSavedEmail('');
+        const clean = payload.email.trim().toLowerCase();
+        localStorage.setItem('s0_email', clean);
+        setSavedEmail(clean);
       }
+    } catch (e) {
       setAuthError(e instanceof Error ? e.message : 'Ошибка авторизации');
     } finally {
       setAuthLoading(false);
     }
   }
 
-  async function handleSendOtp(e: React.FormEvent) {
+  function handleEmailLogin(e: React.FormEvent) {
     e.preventDefault();
     const clean = emailInput.trim().toLowerCase();
     if (!clean || !clean.includes('@')) {
       setAuthError('Введи корректный email');
       return;
     }
-    setOtpLoading(true);
-    setAuthError('');
-    try {
-      const resp = await fetch('/api/user', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'send_otp', email: clean }),
-      });
-      const data = await resp.json();
-      if (!resp.ok) throw new Error(data?.error || 'Не удалось отправить код');
-      setOtpStep(true);
-    } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Ошибка отправки кода');
-    } finally {
-      setOtpLoading(false);
-    }
-  }
-  async function handleVerifyOtp(e: React.FormEvent) {
-    e.preventDefault();
-    const clean = emailInput.trim().toLowerCase();
-    if (otpCode.trim().length < 6) {
-      setAuthError('Введи 6-значный код из письма');
-      return;
-    }
-    setOtpLoading(true);
-    setAuthError('');
-    try {
-      const resp = await fetch('/api/user', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'verify_otp', email: clean, code: otpCode.trim() }),
-      });
-      const data = await resp.json();
-      if (!resp.ok) throw new Error(data?.error || 'Неверный код');
-      localStorage.setItem('s0_email', clean);
-      setSavedEmail(clean);
-      setProfile(data.user);
-    } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Ошибка проверки кода');
-    } finally {
-      setOtpLoading(false);
-    }
+    syncUser({ email: clean });
   }
 
   function startNewProject() {
+    setCurrentProjectId(`proj_${Date.now()}`);
     setVersions([]);
     setMessages([]);
     setActiveId(null);
     setPrompt('');
     setPublishedUrl(null);
     setTab('chat');
+    setShowProjects(false);
   }
 
-  function openSupport(prefillText?: string) {
-    const base = 'https://' + ['t', 'me'].join('.') + '/Syntax0_help';
-    const link = prefillText ? `${base}?text=${encodeURIComponent(prefillText)}` : base;
+  function openSavedProject(p: ProjectItem) {
+    setCurrentProjectId(p.id);
+    setMessages(p.messages || []);
+    setVersions(p.versions || []);
+    setActiveId(p.activeVersionId || p.versions.at(-1)?.id || null);
+    setPublishedUrl(p.publishedUrl || null);
+    setTab(p.versions.length > 0 ? 'preview' : 'chat');
+    setShowProjects(false);
+  }
+
+  function deleteSavedProject(id: string) {
+    if (!profile?.account_key) return;
+    setProjects((prev) => {
+      const updated = prev.filter((p) => p.id !== id);
+      localStorage.setItem(`s0_projects_${profile.account_key}`, JSON.stringify(updated));
+      return updated;
+    });
+    if (id === currentProjectId) startNewProject();
+  }
+
+  function openSupport() {
+    const link = 'https://' + ['t', 'me'].join('.') + '/Syntax0_help';
     const wa = (window as unknown as { Telegram?: { WebApp?: { openTelegramLink?: (u: string) => void } } }).Telegram?.WebApp;
     if (wa?.openTelegramLink) wa.openTelegramLink(link);
     else window.open(link, '_blank');
   }
-  async function handleBuyStars(pkg: 'std15' | 'pro10') {
-    if (!profile || payingPkg) return;
-    setPayingPkg(pkg);
-    try {
-      const resp = await fetch('/api/bot', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'create_invoice', pkg, account_key: profile.account_key }),
-      });
-      const data = await resp.json();
-      if (!resp.ok || !data.url) throw new Error(data?.error || 'Не удалось создать счёт');
-
-      const wa = (window as unknown as { Telegram?: { WebApp?: { openInvoice?: (u: string, cb: (s: string) => void) => void } } }).Telegram?.WebApp;
-      if (wa?.openInvoice) {
-        wa.openInvoice(data.url, (status) => {
-          if (status === 'paid') {
-            if (tgUser?.id) syncUser({ telegram_id: tgUser.id });
-            else if (savedEmail) syncUser({ email: savedEmail });
-            setShowBilling(false);
-          }
-        });
-      } else {
-        window.open(data.url, '_blank');
-      }
-    } catch (err) {
-      alert(err instanceof Error ? err.message : 'Ошибка оплаты Stars');
-    } finally {
-      setPayingPkg(null);
-    }
-  }
-
   async function handleEnhance() {
     if (!prompt.trim() || enhancing || loading) return;
     setEnhancing(true);
@@ -218,6 +206,7 @@ export function App() {
       setEnhancing(false);
     }
   }
+
   async function handleGenerate(e?: React.FormEvent) {
     e?.preventDefault();
     const text = prompt.trim();
@@ -230,7 +219,9 @@ export function App() {
     }
 
     setPrompt('');
-    setMessages((prev) => [...prev, { role: 'user', text: `${tier === 'pro' ? '💎 [Pro] ' : ''}${text}` }]);
+    const userMsg: ChatMsg = { role: 'user', text: `${tier === 'pro' ? '💎 [Pro] ' : ''}${text}` };
+    const msgsAfterUser = [...messages, userMsg];
+    setMessages(msgsAfterUser);
     setLoading(true);
     setPublishedUrl(null);
 
@@ -246,13 +237,18 @@ export function App() {
 
       const nextNum = versions.length + 1;
       const newItem: VersionItem = { id: `v${nextNum}_${Date.now()}`, label: `v${nextNum}`, html, prompt: text, tier };
-      setVersions((prev) => [...prev, newItem]);
+      const nextVersions = [...versions, newItem];
+      const botMsg: ChatMsg = {
+        role: 'assistant',
+        text: `Сборка ${newItem.label} (${tier === 'pro' ? 'Pro' : 'Базовая'}) готова и сохранена! Открой «Превью» или нажми «Опубликовать».`,
+      };
+      const nextMsgs = [...msgsAfterUser, botMsg];
+
+      setVersions(nextVersions);
       setActiveId(newItem.id);
-      setMessages((prev) => [
-        ...prev,
-        { role: 'assistant', text: `Сборка ${newItem.label} (${tier === 'pro' ? 'Pro' : 'Базовая'}) готова! Открой «Превью» или нажми «Опубликовать».` },
-      ]);
+      setMessages(nextMsgs);
       setTab('preview');
+      persistProject(nextMsgs, nextVersions, newItem.id, null);
     } catch (err) {
       setMessages((prev) => [...prev, { role: 'error', text: err instanceof Error ? err.message : 'Ошибка генерации' }]);
     } finally {
@@ -276,7 +272,7 @@ export function App() {
         setPromoMsg(`❌ ${data?.error || 'Ошибка активации'}`);
       } else {
         if (data?.user) setProfile(data.user);
-        setPromoMsg(`✅ Начислено ${data.bonus} генераций!`);
+        setPromoMsg(`✅ Начислено +${data.bonus} генераций!`);
         setPromoInput('');
       }
     } catch {
@@ -296,7 +292,9 @@ export function App() {
       });
       const data = await resp.json();
       if (!resp.ok) throw new Error(data?.error || 'Ошибка публикации');
-      setPublishedUrl(`${window.location.origin}/app/${data.slug || data.id}`);
+      const url = `${window.location.origin}/app/${data.slug || data.id}`;
+      setPublishedUrl(url);
+      persistProject(messages, versions, activeId, url);
     } catch (err) {
       alert(err instanceof Error ? err.message : 'Не удалось опубликовать');
     } finally {
@@ -317,33 +315,17 @@ export function App() {
   if (!profile) {
     return (
       <div className="min-h-screen bg-[#09090B] text-zinc-100 flex items-center justify-center p-4">
-        {!otpStep ? (
-          <form onSubmit={handleSendOtp} className="w-full max-w-sm bg-[#121216] border border-white/10 rounded-3xl p-6 space-y-4">
-            <div className="text-center text-2xl font-extrabold">Syntax<span className="text-sky-400">0</span></div>
-            <p className="text-xs text-zinc-400 text-center">Введи email — отправим 6-значный код для входа и начисления 2 генераций</p>
-            <input type="email" required value={emailInput} onChange={(e) => setEmailInput(e.target.value)} placeholder="name@example.com" className="w-full px-4 py-3 rounded-xl bg-zinc-950 border border-white/10 text-sm text-white" />
-            {authError && <div className="text-xs text-red-400">{authError}</div>}
-            <button type="submit" disabled={otpLoading} className="w-full py-3 rounded-xl bg-sky-500 text-zinc-950 font-semibold text-sm">
-              {otpLoading ? 'Отправка кода...' : 'Получить код на почту'}
-            </button>
-          </form>
-        ) : (
-          <form onSubmit={handleVerifyOtp} className="w-full max-w-sm bg-[#121216] border border-white/10 rounded-3xl p-6 space-y-4">
-            <div className="text-center text-xl font-bold">Подтверди почту</div>
-            <p className="text-xs text-zinc-400 text-center">Код отправлен на <strong className="text-white">{emailInput}</strong></p>
-            <input type="text" inputMode="numeric" maxLength={6} required value={otpCode} onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))} placeholder="000000" className="w-full px-4 py-3 rounded-xl bg-zinc-950 border border-white/10 text-center text-xl tracking-[0.4em] font-mono text-white" />
-            {authError && <div className="text-xs text-red-400">{authError}</div>}
-            <button type="submit" disabled={otpLoading} className="w-full py-3 rounded-xl bg-sky-500 text-zinc-950 font-semibold text-sm">
-              {otpLoading ? 'Проверка...' : 'Войти в Syntax0'}
-            </button>
-            <button type="button" onClick={() => { setOtpStep(false); setOtpCode(''); setAuthError(''); }} className="w-full text-xs text-zinc-500 hover:text-zinc-300">
-              ← Изменить email
-            </button>
-          </form>
-        )}
+        <form onSubmit={handleEmailLogin} className="w-full max-w-sm bg-[#121216] border border-white/10 rounded-3xl p-6 space-y-4">
+          <div className="text-center text-2xl font-extrabold">Syntax<span className="text-sky-400">0</span></div>
+          <p className="text-xs text-zinc-400 text-center">Войди по email для сохранения баланса и проектов</p>
+          <input type="email" required value={emailInput} onChange={(e) => setEmailInput(e.target.value)} placeholder="name@example.com" className="w-full px-4 py-3 rounded-xl bg-zinc-950 border border-white/10 text-sm text-white" />
+          {authError && <div className="text-xs text-red-400">{authError}</div>}
+          <button type="submit" className="w-full py-3 rounded-xl bg-sky-500 text-zinc-950 font-semibold text-sm">Продолжить (2 генерации)</button>
+        </form>
       </div>
     );
   }
+
   const isPro = tier === 'pro';
 
   return (
@@ -351,27 +333,29 @@ export function App() {
       <div className={`pointer-events-none absolute -top-28 left-1/2 -translate-x-1/2 w-[440px] h-[300px] rounded-full blur-[115px] transition-all duration-700 ${isPro ? 'bg-violet-600/35' : 'bg-sky-500/25'}`} />
       <div className={`pointer-events-none absolute bottom-16 left-1/2 -translate-x-1/2 w-[360px] h-[220px] rounded-full blur-[110px] transition-all duration-700 ${isPro ? 'bg-fuchsia-600/20' : 'bg-cyan-500/15'}`} />
 
-      <header className="sticky top-0 z-20 backdrop-blur-xl bg-zinc-950/80 border-b border-white/10 px-4 py-3 flex items-center justify-between">
-        <div className="flex items-center gap-2">
+      <header className="sticky top-0 z-20 backdrop-blur-xl bg-zinc-950/80 border-b border-white/10 px-4 py-3 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
           <span className="font-extrabold text-lg">
             Syntax<span className={`transition-colors duration-500 ${isPro ? 'text-violet-400' : 'text-sky-400'}`}>0</span>
           </span>
+          <button onClick={() => setShowProjects(true)} className="px-2.5 py-1 rounded-full bg-zinc-900 border border-white/10 text-xs text-zinc-200">
+            📁 Проекты ({projects.length})
+          </button>
           {versions.length > 0 && (
             <button onClick={startNewProject} className="px-2.5 py-1 rounded-full bg-zinc-900 border border-white/10 text-xs text-zinc-300">+ Новый</button>
           )}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <button onClick={() => setShowBilling(true)} className={`px-3 py-1.5 rounded-full border text-xs font-semibold transition-colors duration-500 ${isPro ? 'bg-violet-500/15 border-violet-400/30 text-violet-300' : 'bg-sky-500/15 border-sky-400/30 text-sky-300'}`}>
             ⚡ {profile.std_credits} · 💎 {profile.pro_credits || 0} +
           </button>
           {!tgUser && (
-            <button onClick={() => { localStorage.removeItem('s0_email'); setSavedEmail(''); setProfile(null); setOtpStep(false); }} className="px-2.5 py-1.5 rounded-full bg-zinc-900 border border-white/10 text-[11px] text-zinc-400">
+            <button onClick={() => { localStorage.removeItem('s0_email'); setSavedEmail(''); setProfile(null); }} className="px-2.5 py-1.5 rounded-full bg-zinc-900 border border-white/10 text-[11px] text-zinc-400">
               Выйти
             </button>
           )}
         </div>
       </header>
-
       {versions.length > 0 && (
         <div className="relative z-10 px-4 py-2 bg-zinc-950/60 border-b border-white/5 flex items-center justify-between gap-2">
           <div className="flex gap-1 bg-zinc-900 p-1 rounded-xl">
@@ -419,6 +403,7 @@ export function App() {
             <div ref={chatEndRef} />
           </div>
         )}
+
         {tab === 'preview' && activeVersion && (
           <div className="flex-1 flex flex-col">
             <div className="px-4 py-2 bg-zinc-900/80 border-b border-white/10 flex items-center justify-between gap-2">
@@ -450,7 +435,6 @@ export function App() {
           </div>
         )}
       </main>
-
       <div className="sticky bottom-0 z-20 backdrop-blur-xl bg-zinc-950/90 border-t border-white/10 p-3 space-y-2">
         <div className="flex items-center justify-between gap-2">
           <div className="inline-flex p-1 rounded-xl bg-zinc-900 border border-white/10">
@@ -475,17 +459,40 @@ export function App() {
         </form>
       </div>
 
+      {showProjects && (
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-[#121216] border border-white/10 rounded-3xl p-5 space-y-3 max-h-[80vh] flex flex-col">
+            <div className="flex justify-between items-center">
+              <h2 className="font-bold text-base">Мои проекты ({projects.length})</h2>
+              <button onClick={() => setShowProjects(false)} className="text-zinc-400 px-2">✕</button>
+            </div>
+            <button onClick={startNewProject} className="w-full py-2.5 rounded-xl bg-sky-500 text-zinc-950 font-semibold text-xs">+ Создать новый проект</button>
+            <div className="flex-1 overflow-y-auto space-y-2">
+              {projects.length === 0 ? (
+                <div className="text-xs text-zinc-500 text-center py-6">Пока нет сохранённых проектов</div>
+              ) : (
+                projects.map((p) => (
+                  <div key={p.id} className={`p-3 rounded-2xl border flex items-center justify-between gap-2 ${p.id === currentProjectId ? 'bg-zinc-900 border-sky-400/40' : 'bg-zinc-950 border-white/10'}`}>
+                    <button type="button" onClick={() => openSavedProject(p)} className="flex-1 text-left">
+                      <div className="text-xs font-semibold text-white truncate">{p.title}</div>
+                      <div className="text-[11px] text-zinc-400">Версий: {p.versions.length} · {new Date(p.updatedAt).toLocaleDateString()}</div>
+                    </button>
+                    <button type="button" onClick={() => deleteSavedProject(p.id)} className="text-xs text-zinc-500 hover:text-red-400 px-2">🗑</button>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {showBilling && (
         <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
           <div className="w-full max-w-md bg-[#121216] border border-white/10 rounded-3xl p-5 space-y-4">
             <div className="flex justify-between items-center">
-              <div>
-                <h2 className="font-bold text-base">Баланс: ⚡ {profile.std_credits} · 💎 {profile.pro_credits || 0}</h2>
-                <div className="text-[11px] text-zinc-500 font-mono">ID: {profile.account_key}</div>
-              </div>
+              <h2 className="font-bold text-base">Баланс: ⚡ {profile.std_credits} · 💎 {profile.pro_credits || 0}</h2>
               <button onClick={() => { setShowBilling(false); setPromoMsg(''); }} className="text-zinc-400 px-2">✕</button>
             </div>
-
             <form onSubmit={handleRedeemPromo} className="space-y-2">
               <div className="flex gap-2">
                 <input type="text" value={promoInput} onChange={(e) => setPromoInput(e.target.value)} placeholder="Введи промокод" className="flex-1 px-3 py-2 rounded-xl bg-zinc-950 border border-white/10 text-sm uppercase" />
@@ -495,42 +502,16 @@ export function App() {
               </div>
               {promoMsg && <div className="text-xs">{promoMsg}</div>}
             </form>
-
-            <div className="flex gap-1 bg-zinc-950 p-1 rounded-xl border border-white/5">
-              <button type="button" onClick={() => setPayTab('stars')} className={`flex-1 py-1.5 rounded-lg text-xs font-semibold ${payTab === 'stars' ? 'bg-sky-500 text-zinc-950' : 'text-zinc-400'}`}>
-                ⭐ Telegram Stars (Авто)
+            <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/10">
+              <button type="button" onClick={openSupport} className="p-3 rounded-2xl bg-zinc-950 border border-white/10 text-left">
+                <div className="font-bold text-sm">⚡ 15 Базовых</div>
+                <div className="text-xs text-sky-400">290 ₽ / 150 Stars</div>
               </button>
-              <button type="button" onClick={() => setPayTab('card')} className={`flex-1 py-1.5 rounded-lg text-xs font-semibold ${payTab === 'card' ? 'bg-sky-500 text-zinc-950' : 'text-zinc-400'}`}>
-                💳 Переводом (РФ)
+              <button type="button" onClick={openSupport} className="p-3 rounded-2xl bg-zinc-950 border border-violet-400/30 text-left">
+                <div className="font-bold text-sm">💎 10 Pro (Sonnet)</div>
+                <div className="text-xs text-violet-400">490 ₽ / 250 Stars</div>
               </button>
             </div>
-
-            {payTab === 'stars' ? (
-              <div className="grid grid-cols-2 gap-2">
-                <button type="button" disabled={payingPkg !== null} onClick={() => handleBuyStars('std15')} className="p-3 rounded-2xl bg-zinc-950 hover:bg-zinc-900 border border-white/10 text-left">
-                  <div className="font-bold text-sm">⚡ 15 Базовых</div>
-                  <div className="text-xs text-sky-400 mt-0.5">{payingPkg === 'std15' ? 'Счёт...' : '150 Stars ⭐'}</div>
-                </button>
-                <button type="button" disabled={payingPkg !== null} onClick={() => handleBuyStars('pro10')} className="p-3 rounded-2xl bg-zinc-950 hover:bg-zinc-900 border border-violet-400/30 text-left">
-                  <div className="font-bold text-sm">💎 10 Pro (Sonnet)</div>
-                  <div className="text-xs text-violet-400 mt-0.5">{payingPkg === 'pro10' ? 'Счёт...' : '250 Stars ⭐'}</div>
-                </button>
-              </div>
-            ) : (
-              <div className="p-3.5 rounded-2xl bg-zinc-950 border border-white/10 space-y-2.5 text-xs">
-                <div className="flex items-center justify-between">
-                  <span className="text-zinc-400">Озон Банк · Клим А.</span>
-                  <button type="button" onClick={() => copyText('2204321140764010')} className="px-2 py-0.5 rounded bg-zinc-800 text-sky-400 font-semibold">
-                    {copied ? 'Скопировано ✓' : 'Копия карты'}
-                  </button>
-                </div>
-                <div className="font-mono text-sm text-white tracking-wider">2204 3211 4076 4010</div>
-                <div className="text-zinc-400">Тарифы: <strong className="text-white">290 ₽</strong> (15 Базовых) или <strong className="text-white">490 ₽</strong> (10 Pro). После перевода отправь чек менеджеру:</div>
-                <button type="button" onClick={() => openSupport(`Оплатил переводом. Мой аккаунт: ${profile.account_key}`)} className="w-full py-2.5 rounded-xl bg-sky-500 text-zinc-950 font-semibold text-xs">
-                  Отправить чек менеджеру →
-                </button>
-              </div>
-            )}
           </div>
         </div>
       )}
