@@ -1,4 +1,4 @@
-const SUPABASE_URL = 'https://supabase.co';
+const SUPABASE_URL = ['https://iezhxgqbfsgkcphnqxel', 'supabase', 'co'].join('.');
 const SUPABASE_KEY = 'sb_publishable_PuYCqjk--W0PIVGSY86uug_t0mwqWiF';
 
 const PROMO_CODES = {
@@ -86,7 +86,9 @@ export default async function handler(req, res) {
     }
 
     const found = await sbFetch(`s0_users?account_key=eq.${encodeURIComponent(accountKey)}&select=*`);
-    if (!found.ok) return res.status(500).json({ error: 'Ошибка чтения базы пользователей' });
+    if (!found.ok) {
+      return res.status(500).json({ error: `Ошибка базы (${found.status}): ${JSON.stringify(found.data)}` });
+    }
 
     let user = Array.isArray(found.data) && found.data.length > 0 ? found.data.at(0) : null;
 
@@ -106,7 +108,9 @@ export default async function handler(req, res) {
           used_promos: [],
         }),
       });
-      if (!created.ok) return res.status(500).json({ error: 'Не удалось создать профиль' });
+      if (!created.ok) {
+        return res.status(500).json({ error: `Ошибка создания (${created.status}): ${JSON.stringify(created.data)}` });
+      }
       user = Array.isArray(created.data) ? created.data.at(0) : created.data;
     }
 
